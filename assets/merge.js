@@ -1,7 +1,7 @@
 /* Merge one collector payload into the dashboard data object. Used by sync.html (browser) and data-tool (Node). */
 (function (g) {
   'use strict';
-  const etToday = () => new Date(Date.now() - 5 * 3600e3).toISOString().slice(0, 10); // US Eastern (approx.)
+  const etToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()); // US Pacific (LA) day
   function mergeBy(old, add, key) { const m = new Map((old || []).map(r => [key(r), r])); for (const r of add || []) m.set(key(r), r); return [...m.values()]; }
   g.LGMERGE = function (data, p) {
     data.meta = data.meta || {}; data.wf = data.wf || {}; data.amz = data.amz || {};

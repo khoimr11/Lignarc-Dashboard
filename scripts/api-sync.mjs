@@ -32,6 +32,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
 const has = (...k) => k.every(x => E[x]);
 const day = d => d.toISOString().slice(0, 10);
+const LA = iso => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(iso)); // marketplace day (US Pacific)
 async function http(url, opt = {}, tries = 4) {
   for (let i = 0; ; i++) {
     const r = await fetch(url, opt);
@@ -62,7 +63,7 @@ async function amazonOrders(sinceDays, by = 'CreatedAfter') {
       const q = i.QuantityOrdered || 0, price = i.ItemPrice ? +i.ItemPrice.Amount : 0;
       const amt = x => x ? +x.Amount || 0 : 0;
       // [0 order, 1 date, 2 status, 3 sku, 4 asin, 5 qty, 6 unit price, 7 title, 8 channel, 9 promo discount (item+ship), 10 shipping charged, 11 purchase ts UTC]
-      rows.push([o.AmazonOrderId, (o.PurchaseDate || '').slice(0, 10), o.OrderStatus, i.SellerSKU, i.ASIN, q, q ? Math.round(price / q * 100) / 100 : price, (i.Title || '').slice(0, 90), o.FulfillmentChannel === 'AFN' ? 'afn' : 'mfn',
+      rows.push([o.AmazonOrderId, o.PurchaseDate ? LA(o.PurchaseDate) : '', o.OrderStatus, i.SellerSKU, i.ASIN, q, q ? Math.round(price / q * 100) / 100 : price, (i.Title || '').slice(0, 90), o.FulfillmentChannel === 'AFN' ? 'afn' : 'mfn',
         Math.round((amt(i.PromotionDiscount) + amt(i.ShippingDiscount)) * 100) / 100, amt(i.ShippingPrice), o.PurchaseDate || '',
         // 12 ship-to state, 13 country, 14 business order — non-PII address fields only (no name, street or phone)
         (o.ShippingAddress && o.ShippingAddress.StateOrRegion) || '', (o.ShippingAddress && o.ShippingAddress.CountryCode) || 'US', o.IsBusinessOrder ? 'yes' : '',

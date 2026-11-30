@@ -13,7 +13,7 @@
     ['ACoS hòa vốn', 'Break-even ACoS'], ['CPA hòa vốn', 'Break-even CPA'], ['TACoS hòa vốn', 'Break-even TACoS'], ['ROAS hòa vốn', 'Break-even ROAS'], ['ACoS mục tiêu', 'Target ACoS'], ['Hòa vốn', 'Break-even'], ['hòa vốn', 'break-even'],
     ['Giá vốn', 'COGS'], ['giá vốn', 'COGS'], ['Phí sàn', 'Platform Fees'], ['phí sàn', 'platform fees'], ['Lượt hiển thị', 'Impressions'], ['lượt hiển thị', 'impressions'], ['Tỷ lệ chuyển đổi', 'Conversion Rate'], ['tỷ lệ chuyển đổi', 'conversion rate'],
     ['Số ngày tồn', 'Stock Cover'], ['Số ngày đủ hàng', 'Days of Cover'], ['Giá trị tồn kho', 'Stock Value'], ['Tỷ lệ sự cố', 'Incident Rate'], ['tỷ lệ sự cố', 'incident rate'], ['Tỷ lệ hoàn', 'Return Rate'], ['Tỷ lệ bán hết', 'Sell-through'], ['Tỷ lệ đánh giá', 'Review Rate'],
-    ['Chỉ tiêu', 'Target'], ['chỉ tiêu', 'target'], ['Tỷ trọng QC', 'Ad Share'], ['Hạng trong ngành', 'Class Rank'], ['hạng trong ngành', 'class rank'],
+    ['Biên', 'Margin'], ['Chỉ tiêu', 'Target'], ['chỉ tiêu', 'target'], ['Tỷ trọng QC', 'Ad Share'], ['Hạng trong ngành', 'Class Rank'], ['hạng trong ngành', 'class rank'],
   ];
   const metric = v => { for (const [a, b] of METRIC) if (v.includes(a)) v = v.split(a).join(b); return v; };
   const idx = new Map();
@@ -57,7 +57,7 @@
       for (const a of ATTRS) if (o[a] != null && d[a] === el.getAttribute(a)) el.setAttribute(a, o[a]); origA.delete(el); doneA.delete(el); }
   }
   // nav: Vietnamese long label on desktop, short label in the phone tab bar
-  const NAV = { overview: ['Tổng quan', 'Tổng'], kpi: ['KPI & Dự phóng', 'KPI'], sales: ['Doanh số', 'Bán'], profit: ['Lợi nhuận', 'Lãi'], customers: ['Khách hàng', 'Khách'], promos: ['Khuyến mãi', 'KM'], listings: ['Listing', 'Listing'], ads: ['Quảng cáo', 'QC'], quality: ['Sự cố & Hoàn', 'Sự cố'], inventory: ['Tồn kho & PO', 'Kho'] };
+  const NAV = { overview: ['Báo cáo điều hành', 'Báo cáo'], kpi: ['Báo cáo điều hành', 'Báo cáo'], sales: ['Doanh số', 'Bán'], profit: ['Lợi nhuận', 'Lãi'], customers: ['Khách hàng', 'Khách'], promos: ['Khuyến mãi', 'KM'], listings: ['Listing', 'Listing'], ads: ['Quảng cáo', 'QC'], quality: ['Sự cố & Hoàn', 'Sự cố'], inventory: ['Tồn kho & PO', 'Kho'] };
   function nav(vi) { document.querySelectorAll('.tabs button[data-tab]').forEach(b => { const v = NAV[b.dataset.tab]; if (!v) return;
     if (vi) { if (b.dataset.en == null) b.dataset.en = [...b.querySelectorAll('span')].map(x => x.outerHTML).join(''); b.querySelectorAll('span').forEach(x => x.remove()); b.insertAdjacentHTML('beforeend', `<span class="l" data-notr>${v[0]}</span><span class="s" data-notr>${v[1]}</span>`); }
     else if (b.dataset.en != null) { b.querySelectorAll('span').forEach(x => x.remove()); b.insertAdjacentHTML('beforeend', b.dataset.en); delete b.dataset.en; } }); }
