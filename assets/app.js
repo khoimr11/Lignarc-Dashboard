@@ -2369,19 +2369,21 @@ function fifoClock() {
   return pos.map(po => { const fi = freeInfo(po); if (!fi) return ''; const age = Math.max(1, diffDays(po.recv, M.today) + 1), rows = [];
     for (const [part, Ls] of Object.entries(M.layers)) { const mine = Ls.filter(l => l.po === po.id), left = sum(mine, l => l.left); if (!left) continue;
       const older = sum(Ls.filter(l => l.po !== po.id && ((M.pos.find(p => p.id === l.po) || {}).recv || '') < po.recv), l => l.left);
-      const s7 = sold(part, 7), s30 = sold(part, 30), since = sum(M.pieces.filter(x => x.ok && x.part === part && x.date >= po.recv), x => x.qty), v7 = s7 / 7, v30 = s30 / 30, vL = since / age;
-      const days = v => v > 0 ? Math.ceil((older + left) / v) : null, d30 = days(v30), d7 = days(v7), dL = days(vL), clr = d30 != null ? addDays(M.today, d30) : null;
-      const rest = Math.max(0, Math.round(left - Math.max(0, v30 * Math.max(0, fi.left) - older))), cogs = mine[0].cogs;
-      const st = d30 == null ? 'none' : d30 <= fi.left ? 'ok' : d30 <= fi.left + 30 ? 'late' : 'stuck';
-      rows.push({ part, left, value: left * cogs, s7, s30, vL, v7, v30, d7, d30, dL, clr, rest, st }); }
+      const s7 = sold(part, 7), s30 = sold(part, 30), since = sum(M.pieces.filter(x => x.ok && x.part === part && x.date >= po.recv && x.date <= M.today), x => x.qty), v7 = s7 / 7, v30 = s30 / 30;
+      // sellable days = days since the shipment was received, minus days the SKU had nothing available to sell (inventory history)
+      const oosD = Object.entries((D.wf && D.wf.invHist) || {}).filter(([d, rs]) => d >= po.recv && d <= M.today && ((rs.find(r => r[0] === part) || [])[2] || 0) === 0).length, sd = Math.max(1, age - oosD), vL = since / sd;
+      const days = v => v > 0 ? Math.ceil((older + left) / v) : null, dL = days(vL), d7 = days(v7), d30 = days(v30), clr = dL != null ? addDays(M.today, dL) : null;
+      const rest = Math.max(0, Math.round(left - Math.max(0, vL * Math.max(0, fi.left) - older))), cogs = mine[0].cogs;
+      const st = dL == null ? 'none' : dL <= fi.left ? 'ok' : dL <= fi.left + 30 ? 'late' : 'stuck';
+      rows.push({ part, left, value: left * cogs, since, sd, s7, s30, vL, v7, v30, d7, d30, dL, clr, rest, st }); }
     const n = rows.length, atEnd = sum(rows, r => r.rest), valEnd = sum(rows, r => r.rest * (r.value / r.left)), value = sum(rows, r => r.value), pctUsed = Math.min(1, Math.max(0, fi.used / 90)), s = fi.left <= 14 ? 'crit' : fi.left <= 45 ? 'warn' : 'good';
     const dd = v => v == null ? '<span class="sub">—</span>' : v > 365 ? '>365' : n0(v);
     const ST = { ok: [L('On time', 'Kịp hạn'), 'good'], late: [L('Late <30d', 'Trễ <30 ngày'), 'warn'], stuck: [L('Stuck', 'Tồn lâu'), 'crit'], none: [L('No sales', 'Không bán'), 'crit'] };
     const tbl = table('fifo-' + po.id, [
       { k: 'part', l: 'SKU', f: v => `<b title="${esc((M.P[v] || {}).name || '')}">${esc(v)}</b>` },
-      { k: 'left', l: 'Left', num: true }, { k: 's7', l: 'Sold 7d', num: true }, { k: 's30', l: 'Sold 30d', num: true },
-      { k: 'v30', l: 'Avg/day 30d', num: true, f: v => v ? v.toFixed(v < 1 ? 2 : 1) : '—' }, { k: 'v7', l: 'Avg/day 7d', num: true, f: v => v ? v.toFixed(v < 1 ? 2 : 1) : '—' }, { k: 'vL', l: 'Avg/day since in', num: true, f: v => v ? v.toFixed(v < 1 ? 2 : 1) : '—' },
-      { k: 'd7', l: 'Days @7d', num: true, f: dd, sv: r => r.d7 ?? 1e9 }, { k: 'd30', l: 'Days @30d', num: true, f: (v, r) => `<b class="${r.st === 'ok' ? '' : 'neg'}">${dd(v)}</b>`, sv: r => r.d30 ?? 1e9 },
+      { k: 'left', l: 'Left', num: true }, { k: 'since', l: 'Sold', num: true }, { k: 'sd', l: 'Days sellable', num: true },
+      { k: 'vL', l: '★ Avg/day', num: true, f: v => `<b>${v ? v.toFixed(v < 1 ? 2 : 1) : '—'}</b>` }, { k: 'v30', l: 'Avg/day 30d', num: true, f: v => v ? v.toFixed(v < 1 ? 2 : 1) : '—' }, { k: 'v7', l: 'Avg/day 7d', num: true, f: v => v ? v.toFixed(v < 1 ? 2 : 1) : '—' },
+      { k: 'dL', l: '★ Days to clear', num: true, f: (v, r) => `<b class="${r.st === 'ok' ? '' : 'neg'}">${dd(v)}</b>`, sv: r => r.dL ?? 1e9 }, { k: 'd7', l: 'Days @7d', num: true, f: dd, sv: r => r.d7 ?? 1e9 },
       { k: 'clr', l: 'Clear by', f: v => v ? dV(v) : '—', sv: r => r.clr || '9' }, { k: 'rest', l: 'Left day 90', num: true, f: v => v ? `<b class="neg">${v}</b>` : '0' },
       { k: 'st', l: 'Status', f: v => `<span class="fst ${ST[v][1]}" data-notr>${ST[v][0]}</span>`, sv: r => ['stuck', 'none', 'late', 'ok'].indexOf(r.st) }], rows, { def: { k: 'st', d: 'asc' } });
     const worst = rows.filter(r => r.st !== 'ok').sort((a, b) => b.rest - a.rest).slice(0, 3).map(r => r.part);
@@ -2389,7 +2391,7 @@ function fifoClock() {
       <div class="fbar"><i style="width:${pctUsed * 100}%"></i></div>
       <div class="fkpi">${[[L('SKUs in stock', 'SKU còn tồn'), n0(n)], [L('Units left', 'Units còn lại'), `${n0(fi.remain)} / ${n0(fi.recvU)}`], [L('Value at landed cost', 'Giá trị (landed cost)'), usd(value)], [L('Left on day 90', 'Còn lại ngày 90'), `${n0(atEnd)} · ${usd(valEnd)}`], [L('Clear in time', 'Kịp trước hạn'), `${rows.filter(r => r.st === 'ok').length} / ${n}`]].map(([k, v]) => `<div><span data-notr>${k}</span><b>${v}</b></div>`).join('')}</div>
       ${tbl}
-      ${NT('p', L(`Days to clear = (units in older shipments + units left in this one) ÷ daily pace — FIFO, so a SKU's older stock sells first. @30d is the base case, @7d shows the latest momentum, "since receipt" the long-run pace. ${worst.length ? `Act first on <b>${worst.join(', ')}</b>: a short event or deeper discount before ${dV(fi.end)}.` : ''} After day 90 storage is $${R['91-120'] ?? 0.44}/ft³/month, $${R['121-180'] ?? 0.7} after day 120.`, `Số ngày bán hết = (units ở lô nhập trước + units còn trong lô này) ÷ tốc độ bán/ngày, theo FIFO nên hàng lô cũ được bán trước. @30d là kịch bản cơ sở, @7d thể hiện đà bán gần nhất, "từ khi nhập kho" là tốc độ dài hạn. ${worst.length ? `Ưu tiên xử lý <b>${worst.join(', ')}</b>: đăng ký event ngắn hoặc giảm sâu hơn trước ${dV(fi.end)}.` : ''} Sau ngày 90 phí lưu kho $${R['91-120'] ?? 0.44}/ft³/tháng, $${R['121-180'] ?? 0.7} sau ngày 120.`), 'sub fnote')}</div>`; }).join('');
+      ${NT('p', L(`★ Avg/day = units sold since the shipment was received ÷ days it was actually sellable (days with 0 available excluded) — the base for Days to clear, Clear by, Left on day 90 and Status. Days to clear = (units in older shipments + units left in this one) ÷ that pace (FIFO: older stock sells first). 30d and 7d paces are shown for momentum; Days @7d = at the latest week's pace. ${worst.length ? `Act first on <b>${worst.join(', ')}</b>: a short event or deeper discount before ${dV(fi.end)}.` : ''} After day 90 storage is $${R['91-120'] ?? 0.44}/ft³/month, $${R['121-180'] ?? 0.7} after day 120.`, `★ Avg/day = số units bán được từ khi lô nhập kho ÷ số ngày thực sự có hàng để bán (loại các ngày available = 0) — là cơ sở cho Days to clear, Clear by, Left day 90 và Trạng thái. Days to clear = (units ở lô nhập trước + units còn trong lô này) ÷ tốc độ đó (FIFO: hàng lô cũ bán trước). Tốc độ 30 ngày và 7 ngày để xem đà bán; Days @7d = nếu giữ tốc độ tuần gần nhất. ${worst.length ? `Ưu tiên xử lý <b>${worst.join(', ')}</b>: đăng ký event ngắn hoặc giảm sâu hơn trước ${dV(fi.end)}.` : ''} Sau ngày 90 phí lưu kho $${R['91-120'] ?? 0.44}/ft³/tháng, $${R['121-180'] ?? 0.7} sau ngày 120.`), 'sub fnote')}</div>`; }).join('');
 }
 // 6 · reorder planner
 function reorderPlan(sm) {
