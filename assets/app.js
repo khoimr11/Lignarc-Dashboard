@@ -2166,7 +2166,7 @@ function viewBrief() {
   <section class="card glass brief-top">
     <div class="bt-row">${modeBtns}${monSel}<div class="sp"></div><button class="view-toggle" data-act="copyBrief">${L('Copy summary', 'Copy tóm tắt')}</button><button class="view-toggle" data-act="present" aria-pressed="${!!S.present}">${S.present ? L('Exit present', 'Thoát trình chiếu') : L('Present', 'Trình chiếu')}</button></div>
   </section>
-  ${briefHero(a, b, R0, km, P, ser, vs)}
+  ${briefHero(a, b, R0, km, P, ser)}
   ${tiles}
   <div class="grid g-2 sigs">
     ${card(L('Highlights', 'Điểm sáng'), '', `<div class="siglist">${sigList(hi.slice(0, 4), 'good')}</div>`)}
@@ -2200,7 +2200,7 @@ function viewBrief() {
 function briefSeries(f, t) {
   const f0 = diffDays(f, t) < 13 ? addDays(t, -13) : f, days = daysOf(f0, t);
   const per = days.map(d => period(d, d).a);
-  return { days, net: per.map(x => x.net), units: per.map(x => x.units), profit: per.map(x => x.profit), margin: per.map(x => x.rev ? x.profit / x.rev : null), mkt: per.map(x => x.rev ? x.mkt / x.rev : null), ret: per.map(x => x.rev ? (x.returns + x.incidents) / x.rev : null) };
+  return { days, rev: per.map(x => x.rev), net: per.map(x => x.net), units: per.map(x => x.units), profit: per.map(x => x.profit), margin: per.map(x => x.rev ? x.profit / x.rev : null), mkt: per.map(x => x.rev ? x.mkt / x.rev : null), ret: per.map(x => x.rev ? (x.returns + x.incidents) / x.rev : null) };
 }
 // plan profit → actual profit, explained (volume effect, then every cost line at actual revenue)
 function profitBridge(a, P, { w = CW('wide'), h = 330 } = {}) {
@@ -2212,6 +2212,8 @@ function profitBridge(a, P, { w = CW('wide'), h = 330 } = {}) {
     { l: L('Returns & incidents', 'Hoàn hàng & sự cố'), v: -((a.returns + a.incidents) - at('ret')) }, { l: 'Ads', v: -(a.ads - at('ads')) }];
   const other = a.profit - sum(st, s => s.v); if (Math.abs(other) >= 1) st.push({ l: L('T&T & other', 'T&T & khác'), v: other, why: L(`Tried & True cost ${usd(a.ttCost)} (not in plan) + plan items without an actual line`, `Chi phí Tried & True ${usd(a.ttCost)} (không có trong plan) + các dòng plan không có số thực tế tương ứng`) });
   st.push({ l: L('Actual profit', 'Profit thực tế'), v: a.profit, t: 1 });
+  if (w < 600) { const mx = Math.max(...st.map(x => Math.abs(x.v)), 1);
+    return `<div class="bridge-list">${st.map(x => `<div class="${x.t ? 'tot' : ''}" data-tip="${esc(tipRows(x.l, [['Impact', usd(x.v)], ...(x.why ? [['How', x.why]] : [])]))}"><span>${esc(x.l)}</span><b class="${x.v < 0 ? 'neg' : x.t ? '' : 'pos'}">${(x.v > 0 && !x.t ? '+' : '') + usd(x.v)}</b><i style="width:${Math.abs(x.v) / mx * 100}%;background:${x.t ? (x.v < 0 ? 'var(--crit)' : 'var(--s1)') : x.v >= 0 ? 'var(--good)' : 'var(--crit)'}"></i></div>`).join('')}</div>`; }
   let run = 0; const bars = st.map(s => { const b = s.t ? { ...s, y0: 0, y1: s.v } : { ...s, y0: run, y1: run + s.v }; run = s.t ? s.v : run + s.v; return b; });
   const Lm = 60, R = 10, T = 26, B = 46, n = bars.length, band = (w - Lm - R) / n, bw = Math.min(54, band * .62);
   const lo = Math.min(0, ...bars.flatMap(b => [b.y0, b.y1])), hi = Math.max(0, ...bars.flatMap(b => [b.y0, b.y1])), sc = nice(hi - lo), top = Math.ceil(hi / sc.step) * sc.step, bot = lo < 0 ? -Math.ceil(-lo / sc.step) * sc.step : 0;
@@ -2249,18 +2251,21 @@ function heatCal(m) {
   return `<div class="hcal">${hd.map(x => `<span class="hh">${x}</span>`).join('')}${'<div class="hc nil"></div>'.repeat(first)}${days.map(cell).join('')}</div><div class="legend"><span><i style="background:${C[0]}"></i>${L('Darker = more NMV', 'Đậm hơn = NMV cao hơn')}</span><span><i class="ring-i"></i>${L('Beat the daily plan', 'Vượt plan ngày')} (${usdK(plan)})</span></div>`;
 }
 // big hero for the brief
-function briefHero(a, b, R0, km, P, ser, vs) {
-  const live = km && km.state === 'live' && R0.mode === 'month', goal = R0.mode === 'month' && km ? km.plan('netRev') : P('netRev'), frac = goal ? a.net / goal : 0, C = SER();
-  const fc = live && km.rr ? km.rr.fNmv : null, chg = b.net ? a.net / b.net - 1 : null;
+function briefHero(a, b, R0, km, P, ser) {
+  const live = km && km.state === 'live' && R0.mode === 'month', goal = R0.mode === 'month' && km ? km.plan('rev') : P('rev'), frac = goal ? a.rev / goal : 0, C = SER();
+  const fc = live && km.rr ? km.rr.fRev : null, chg = b.rev ? a.rev / b.rev - 1 : null, pace = live ? km.dNow / km.dIn : 1;
+  const ratio = goal ? (fc != null ? fc : a.rev) / (fc != null ? goal : goal) : null;
+  const vs = ratio == null ? null : ratio >= 1 ? ['good', L('On track', 'Đúng tiến độ')] : ratio >= 0.9 ? ['warn', L('At risk', 'Có rủi ro')] : ['crit', L('Off track', 'Chậm tiến độ')];
+  const inR = ser.days.map((d, k) => d >= R0.f && d <= R0.t ? k : -1).filter(k => k >= 0), bi = inR.reduce((m, k) => ser.rev[k] > ser.rev[m] ? k : m, inR[0] ?? 0);
   return `<section class="card glass bhero">
-    <div class="bh-ring">${ring(frac, L('of plan', 'của plan'), frac >= (live ? km.dNow / km.dIn : 1) ? cssv('--good') : C[0])}</div>
+    <div class="bh-ring">${ring(frac, L('of plan', 'của plan'), frac >= pace ? cssv('--good') : C[0])}</div>
     <div class="bh-main">
-      <div class="bh-k">NMV · ${esc(R0.label)}</div>
-      <div class="bh-v"><span data-count="${Math.round(a.net)}">${usd(a.net)}</span><small>/ ${usd(goal)}</small></div>
-      ${NT('div', `${vs ? `<span class="pill ${vs[0]}">${vs[1]}</span>` : ''}${chg != null ? `<span class="chip ${chg >= 0 ? 'up' : 'down'}">${chg >= 0 ? '▲' : '▼'} ${pct(Math.abs(chg))} ${L('vs', 'so với')} ${R0.cmp}</span>` : ''}${fc != null ? `<span class="chip">${L('Forecast', 'Dự phóng')} <b>${usd(fc)}</b> · ${pct(fc / goal)}</span>` : ''}${live && km.rr && km.rr.rem ? `<span class="chip">${L('Need', 'Cần')} <b>${usd(Math.max(0, (goal - a.net) / km.rr.rem))}</b>/${L('day', 'ngày')}</span>` : ''}`, 'bh-chips')}
-      <div class="bh-stats">${[['Orders', n0(a.orders)], ['AOV', usd(a.aov)], [L('NMV / day', 'NMV / ngày'), usd(a.net / Math.max(1, ser.days.filter(d => d >= R0.f && d <= R0.t).length))], [L('Best day', 'Ngày cao nhất'), (() => { const i = ser.net.indexOf(Math.max(...ser.net)); return `${usdK(ser.net[i])} · ${dV(ser.days[i])}`; })()], ['Profit', usd(a.profit)]].map(([k, v]) => `<div><span>${k}</span><b class="${k === 'Profit' && a.profit < 0 ? 'neg' : ''}">${v}</b></div>`).join('')}</div>
+      <div class="bh-k">Revenue · ${esc(R0.label)}</div>
+      <div class="bh-v"><span data-count="${Math.round(a.rev)}">${usd(a.rev)}</span><small>/ ${usd(goal)}</small></div>
+      ${NT('div', `${vs ? `<span class="pill ${vs[0]}">${vs[1]}</span>` : ''}${chg != null ? `<span class="chip ${chg >= 0 ? 'up' : 'down'}">${chg >= 0 ? '▲' : '▼'} ${pct(Math.abs(chg))} ${L('vs', 'so với')} ${R0.cmp}</span>` : ''}${fc != null ? `<span class="chip">${L('Forecast', 'Dự phóng')} <b>${usd(fc)}</b> · ${pct(fc / goal)}</span>` : ''}${live && km.rr && km.rr.rem ? `<span class="chip">${L('Need', 'Cần')} <b>${usd(Math.max(0, (goal - a.rev) / km.rr.rem))}</b>/${L('day', 'ngày')}</span>` : ''}`, 'bh-chips')}
+      <div class="bh-stats">${[['Orders', n0(a.orders)], ['AOV', usd(a.aov)], [L('Revenue / day', 'Revenue / ngày'), usd(a.rev / Math.max(1, inR.length))], [L('Best day', 'Ngày cao nhất'), `${usdK(ser.rev[bi] || 0)} · ${dV(ser.days[bi])}`], ['Profit', usd(a.profit)]].map(([k, v]) => `<div><span data-notr>${k}</span><b class="${k === 'Profit' && a.profit < 0 ? 'neg' : ''}">${v}</b></div>`).join('')}</div>
     </div>
-    <div class="bh-spark">${spark(ser.net, C[0])}<span>${L('NMV per day', 'NMV theo ngày')} · ${dV(ser.days[0])} – ${dV(ser.days[ser.days.length - 1])}</span></div>
+    <div class="bh-spark">${spark(ser.rev, C[0])}<span data-notr>${L('Revenue per day', 'Revenue theo ngày')} · ${dV(ser.days[0])} – ${dV(ser.days[ser.days.length - 1])}</span></div>
   </section>`;
 }
 // slide-mode presenting: every top-level block of the page is one slide (← → space, Esc to exit)
