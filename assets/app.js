@@ -47,7 +47,7 @@ const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct
 const DOW = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const dShort = s => { const [, m, d] = s.split('-'); return MON[+m - 1] + ' ' + +d; };
 const dLong = s => { if (!s) return '—'; const [y, m, d] = s.slice(0, 10).split('-'); return `${MON[+m - 1]} ${+d}, ${y}`; };
-const mLabel = ym => { const [y, m] = ym.split('-'); return MON[+m - 1] + ' ' + y.slice(2); };
+const mLabel = ym => { const [y, m] = ym.split('-'); return MON[+m - 1] + " '" + y.slice(2); };
 const addDays = (s, n) => { const d = new Date(s + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 const diffDays = (a, b) => Math.round((new Date(b + 'T00:00:00Z') - new Date(a + 'T00:00:00Z')) / 864e5);
 const daysIn = ym => { const [y, m] = ym.split('-').map(Number); return new Date(Date.UTC(y, m, 0)).getUTCDate(); };
@@ -257,6 +257,8 @@ function period(f, t) {
   return { ps, all, a, ad, dd };
 }
 function chanPeriod(ch, f, t) { const keep = S.platform; S.platform = ch; try { return period(f, t); } finally { S.platform = keep; } }
+// " · 84% of plan" for any date range: the monthly plan pro-rated by day
+const planNote = (key, v, f, t) => { const p = target(key, f, t); return p ? ` · <b style="color:${v >= p ? 'var(--good-ink)' : 'var(--crit-ink)'}">${pct(v / p)} of plan</b>` : ''; };
 function target(key, f, t) {
   const K = D.kpi; if (!K || !K[key]) return null; let v = 0;
   for (let d = f; d <= t; d = addDays(d, 1)) { const i = K.months.indexOf(d.slice(0, 7)); if (i >= 0) v += (K[key][i] || 0) / daysIn(d.slice(0, 7)); }
@@ -500,7 +502,10 @@ function activeChips() {
   for (const [k, lbl] of FILTER_KEYS) for (const v of S.f[k]) out.push([k, v, `${lbl}: ${k === 'size' ? sizeLbl(v) : v}`]);
   return out.length ? `<div class="chips-active">${out.map(([k, v, l]) => `<span class="tag" data-unchip="${esc(k)}" data-v="${esc(v)}">${esc(l)} ✕</span>`).join('')}</div>` : '';
 }
-const pageHead = (title, sub) => `<div class="page-head"><div><h1>${title}</h1><p>${sub || rangeText() + (S.compare ? ' · compared with the previous ' + (diffDays(...range()) + 1) + ' days' : '')}</p></div>${activeChips()}</div>`;
+// data freshness, shown under every page title (the header stamp is hidden on narrower screens)
+const freshText = () => { const at = (D.meta && D.meta.at) || 0; if (!at) return ''; const mins = Math.max(0, Math.round((Date.now() / 1000 - at) / 60)), u = new Date(at * 1000);
+  return `Data updated ${mins < 60 ? mins + ' min ago' : u.toLocaleString('en-US', { hour: '2-digit', minute: '2-digit', day: 'numeric', month: 'short', timeZone: 'Asia/Ho_Chi_Minh' }) + ' GMT+7'} · syncs about every 10 min`; };
+const pageHead = (title, sub) => `<div class="page-head"><div><h1>${title}</h1><p>${sub || rangeText() + (S.compare ? ' · compared with the previous ' + (diffDays(...range()) + 1) + ' days' : '')}</p><span class="update-chip"><i></i>${freshText()}</span></div>${activeChips()}</div>`;
 
 // daily series helper
 function daysOf(f, t) { const out = []; for (let d = f; d <= t; d = addDays(d, 1)) out.push(d); return out; }
@@ -514,7 +519,8 @@ function viewOverview() {
   const ym = M.today.slice(0, 7), mp = period(ym + '-01', M.today), mtd = mp.a, ki = D.kpi ? D.kpi.months.indexOf(ym) : -1;
   const goal = ki >= 0 ? D.kpi.rev[ki] : 0, dIn = daysIn(ym), dNow = +M.today.slice(8, 10), pace = goal * dNow / dIn, proj = mtd.rev / dNow * dIn;
   const gUnits = ki >= 0 ? D.kpi.unit[ki] : 0, gProfit = ki >= 0 ? D.kpi.profit[ki] : 0, gMkt = ki >= 0 && D.kpi.mkt ? D.kpi.mkt[ki] / D.kpi.rev[ki] : null;
-  const tgt = target('rev', f, t);
+  const tgt = target('rev', f, t), tgtN = target('netRev', f, t), tgtU = target('unit', f, t), tgtP = target('profit', f, t), km = D.kpi && ki >= 0 ? kpiMonth(ym) : { plan: () => 0, rr: null };
+  const ofPlan = (v, p) => p ? ` · <b style="color:${v >= p ? 'var(--good-ink)' : 'var(--crit-ink)'}">${pct(v / p)} of plan</b>` : '';
   const months = D.kpi ? D.kpi.months : []; const allPs = basePieces().filter(x => !x.tt);
   const actBy = groupBy(allPs, x => x.date.slice(0, 7));
   const shown = S.kpiAll ? months : months.filter(m => m <= M.today.slice(0, 7) || m === addDays(M.today, 31).slice(0, 7));
@@ -524,32 +530,34 @@ function viewOverview() {
   // executive summary: the 5 things a BOD member should know about this period
   const ex = [], chW = S.platform === 'all' ? chanPeriod('wf', f, t).a : null, chA = S.platform === 'all' ? chanPeriod('amz', f, t).a : null;
   ex.push(`Revenue <b>${usd(a.rev)}</b> (${delta(a.rev, b.rev)}), profit <b>${usd(a.profit)}</b> at ${pct(a.margin, 1)} margin; % Mkt fee ${pct(a.mktPct, 1)}${gMkt != null ? ` vs plan ${pct(gMkt, 1)}` : ''}.`);
-  if (goal) ex.push(`${MON[+ym.slice(5) - 1]} is <b>${mtd.rev >= pace ? 'ahead of' : 'behind'}</b> the revenue plan by ${usd(Math.abs(mtd.rev - pace))}; full-month projection ${usd(proj)} vs target ${usd(goal)} (${pct(goal ? proj / goal : null)}).`);
+  if (km.plan('netRev')) { const pp = km.plan('netRev') * dNow / dIn; ex.push(`${MON[+ym.slice(5) - 1]} NMV is <b>${mtd.net >= pp ? 'ahead of' : 'behind'}</b> plan pace by ${usd(Math.abs(mtd.net - pp))}${km.rr ? `; month-end forecast ${usd(km.rr.fNmv)} vs plan ${usd(km.plan('netRev'))} (${pct(km.rr.fNmv / km.plan('netRev'))})` : ''}.`); }
   if (chW && chA && chA.units) ex.push(`Wayfair earns <b>${usd(chW.profit)}</b> (${pct(chW.margin, 1)}); Amazon <b style="color:${chA.profit < 0 ? 'var(--crit-ink)' : 'inherit'}">${usd(chA.profit)}</b> (${pct(chA.margin, 1)}) on ${n0(chA.units)} units.`);
   { const bp = [...groupBy(cur.ps, x => x.part)].map(([k, xs]) => { const g = agg(xs); return [k, g.gp - (cur.ad.byPart[k] || 0), g.units]; }).sort((x, y) => y[1] - x[1]);
     if (bp.length) { const w = bp[bp.length - 1]; ex.push(`Best SKU <b>${esc(bp[0][0])}</b> (${usd(bp[0][1])} after ads)${w[1] < 0 ? `; weakest <b>${esc(w[0])}</b> loses ${usd(-w[1])}` : ''}.`); } }
+  if (a.incidents + a.returns > 0) { const rc = recoverable(); ex.push(`Returns & incidents cost <b>${usd(a.incidents + a.returns)}</b> in the period (${pct(a.rev ? (a.incidents + a.returns) / a.rev : null, 1)} of revenue)${rc.amt ? `; <b>${usd(rc.amt)}</b> across ${rc.n} case${rc.n > 1 ? 's' : ''} is disputable — profit would be ${usd(a.profit + Math.min(rc.amt, a.incidents + a.returns))} if recovered (Incidents tab has the ticket texts)` : ''}.`); }
   { const fi = M.pos.map(po => [po, freeInfo(po)]).filter(([, x]) => x && x.left > 0).sort((x, y) => x[1].left - y[1].left)[0]; if (fi) ex.push(`${esc(fi[0].id)}: <b>${fi[1].left} free-storage days</b> left, ${n0(fi[1].remain)} units still in stock.`); }
   return `${pageHead('Overview')}
   <section class="card glass insights"><div class="card-head"><div><h3>Executive summary</h3><p class="sub">${dLong(f)} – ${dLong(t)}</p></div></div><ul>${ex.map(x => `<li>${x}</li>`).join('')}</ul></section>
   <section class="hero card glass">
-    ${ring(goal ? mtd.rev / goal : 0, MON[+ym.slice(5) - 1] + ' target', mtd.rev >= pace ? cssv('--s3') : cssv('--s2'))}
+    ${ring(km.plan('netRev') ? mtd.net / km.plan('netRev') : 0, MON[+ym.slice(5) - 1] + ' NMV plan', mtd.net >= km.plan('netRev') * dNow / dIn ? cssv('--s4') : cssv('--s2'))}
     <div>
-      <h2>Revenue · ${MON[+ym.slice(5) - 1]} ${ym.slice(0, 4)} month-to-date vs target</h2>
-      <div class="big">${usd(mtd.rev)} <span class="of">/ ${usd(goal)}</span></div>
-      <div class="line">Day ${dNow} of ${dIn}: pace target ${usd(pace)} · <b style="color:${mtd.rev >= pace ? 'var(--good-ink)' : 'var(--crit-ink)'}">${mtd.rev >= pace ? 'ahead by' : 'behind by'} ${usd(Math.abs(mtd.rev - pace))}</b> · full-month projection ${usd(proj)}</div>
+      <h2>NMV · ${MON[+ym.slice(5) - 1]} ${ym.slice(0, 4)} month-to-date vs plan</h2>
+      <div class="big">${usd(mtd.net)} <span class="of">/ ${usd(km.plan('netRev'))}</span></div>
+      <div class="line">Day ${dNow} of ${dIn}: pace plan ${usd(km.plan('netRev') * dNow / dIn)} · <b style="color:${mtd.net >= km.plan('netRev') * dNow / dIn ? 'var(--good-ink)' : 'var(--crit-ink)'}">${mtd.net >= km.plan('netRev') * dNow / dIn ? 'ahead by' : 'behind by'} ${usd(Math.abs(mtd.net - km.plan('netRev') * dNow / dIn))}</b>${km.rr ? ` · month-end forecast <b>${usd(km.rr.fNmv)}</b> (${pct(km.rr.fNmv / km.plan('netRev'))} of plan)` : ''}</div>
       <div class="hero-stats">
-        <div><b>${n0(mtd.units)} / ${n0(gUnits)}</b><span>Units sold / target</span></div>
-        <div><b>${usd(mtd.net)}</b><span>NMV</span></div>
-        <div><b>${usd(mtd.profit)} / ${usd(gProfit)}</b><span>Profit / target</span></div>
+        <div><b>${usd(mtd.rev)} / ${usd(goal)}</b><span>Revenue / plan</span></div>
+        <div><b>${n0(mtd.units)} / ${n0(gUnits)}</b><span>Units sold / plan</span></div>
+        <div><b>${usd(mtd.profit)} / ${usd(gProfit)}</b><span>Profit / plan</span></div>
         <div><b>${pct(mtd.mktPct, 1)}${gMkt != null ? ` / ${pct(gMkt, 1)}` : ''}</b><span>% Mkt fee / plan</span></div>
       </div>
+      <button class="view-toggle" data-goto="kpi" style="margin-top:12px">Open KPI & Forecast →</button>
     </div>
   </section>
   <div class="grid g-kpi">
-    ${kpi('Revenue', usd(a.rev), `${delta(a.rev, b.rev)} ${vsPrev()}${tgt ? ` · ${pct(a.rev / tgt)} of target` : ''}`, 'Wayfair: base cost we submit × units (before promotion) — same basis as the KPI "Rev" line. Amazon: our selling price × units (+ shipping charged), before promotions.')}
-    ${kpi('NMV', usd(a.net), `${delta(a.net, b.net)} ${vsPrev()}`, 'Wayfair: the wholesale price Wayfair actually pays after promotion funding. Amazon: net sales after seller-funded coupons and promotions (sales tax excluded).')}
-    ${kpi('Units Sold', n0(a.units), `${delta(a.units, b.units)} ${vsPrev()} · ${n0(a.orders)} orders`)}
-    ${kpi('Profit', usd(a.profit), `${delta(a.profit, b.profit)} ${vsPrev()}`, 'NMV − platform fees (Wayfair: DDA 4% + CastleGate fulfillment · Amazon: referral fee, plan, coupon fees, Multichannel Pick & Ship) − COGS (FIFO by PO) − Tried & True cost − returns, refunds & incidents − ad spend.')}
+    ${kpi('Revenue', usd(a.rev), `${delta(a.rev, b.rev)} ${vsPrev()}${ofPlan(a.rev, tgt)}`, 'Wayfair: base cost we submit × units (before promotion) — same basis as the KPI "Rev" line. Amazon: our selling price × units (+ shipping charged), before promotions.')}
+    ${kpi('NMV', usd(a.net), `${delta(a.net, b.net)} ${vsPrev()}${ofPlan(a.net, tgtN)}`, 'Wayfair: the wholesale price Wayfair actually pays after promotion funding. Amazon: net sales after seller-funded coupons and promotions (sales tax excluded).')}
+    ${kpi('Units Sold', n0(a.units), `${delta(a.units, b.units)} ${vsPrev()} · ${n0(a.orders)} orders${ofPlan(a.units, tgtU)}`)}
+    ${kpi('Profit', usd(a.profit), `${delta(a.profit, b.profit)} ${vsPrev()}${ofPlan(a.profit, tgtP)}`, 'NMV − platform fees (Wayfair: DDA 4% + CastleGate fulfillment · Amazon: referral fee, plan, coupon fees, Multichannel Pick & Ship) − COGS (FIFO by PO) − Tried & True cost − returns, refunds & incidents − ad spend.')}
     ${kpi('Profit Margin', pct(a.margin, 1), `${delta(a.margin, b.margin, { pp: true })} ${vsPrev()}`, 'Profit ÷ Revenue')}
     ${kpi('Mkt Fee', usd(a.mkt), `${delta(a.mkt, b.mkt, { invert: true })} ${vsPrev()}`, 'Promotion + Ad spend')}
     ${kpi('% Mkt Fee / Revenue', pct(a.mktPct, 1), `${delta(a.mktPct, b.mktPct, { pp: true, invert: true })} ${vsPrev()}`, 'Mkt Fee ÷ Revenue')}
@@ -557,11 +565,8 @@ function viewOverview() {
   </div>
   ${card('Units, NMV and marketing cost', `Bars = units sold · line = NMV · dashed = % Mkt fee (promotion + ads) of revenue · by ${gran}`, combo(bk), { actions: granBtns(), cls: 'big-chart' })}
   ${S.platform === 'all' ? channelPnl(f, t) : ''}
-  <div class="grid g-21">
-    ${card('Revenue vs target by month', 'Actual revenue (base cost) vs the "Rev" plan in Cashflow 26+27', vbars(shown.map(m => { const i = months.indexOf(m), act = agg(actBy.get(m) || []).rev; return { label: mLabel(m), vs: [act, D.kpi.rev[i]], tip: tipRows(mLabel(m), [['Actual', usd(act), C[0]], ['Target', usd(D.kpi.rev[i]), C[0]], ['Achieved', pct(D.kpi.rev[i] ? act / D.kpi.rev[i] : null)]]) }; }), { fmt: usdK, series: [{ name: 'Actual', color: C[0] }, { name: 'Target', color: C[0], ghost: true }], showVals: false, w: CW('wide'), h: 340 }),
-      { actions: `<button class="view-toggle" data-act="kpiAll" aria-pressed="${S.kpiAll}">${S.kpiAll ? 'To date' : 'Full plan'}</button>` })}
-    ${card('Alerts & actions', '', `<div class="alerts">${alerts}</div>`)}
-  </div>
+  ${S.platform === 'all' ? platformContrib() : ''}
+  ${card('Alerts & actions', 'What needs attention now, across both channels', `<div class="alerts">${alerts}</div>`)}
   <div class="grid g-2">
     ${card('Revenue by collection', '', donut([...byCol].map(([k, ps]) => ({ label: k, v: sum(ps, x => x.rev), color: colColor(k), extra: [['Units', n0(sum(ps, x => x.qty))]] })).sort((x, y) => y.v - x.v), { fmt: usd, center: usdK(a.rev), sub: 'revenue' }))}
     ${card('Revenue by product type', '', donut([...byType].map(([k, ps]) => ({ label: k, v: sum(ps, x => x.rev), extra: [['Units', n0(sum(ps, x => x.qty))]] })).sort((x, y) => y.v - x.v), { fmt: usd, center: usdK(a.rev), sub: 'revenue' }))}
@@ -614,10 +619,10 @@ function viewSales() {
   const ordRows = basePieces({ includeBad: true, ignoreTT: true }).filter(x => inRange(x, f, t)).map(x => ({ ...x }));
   return `${pageHead('Sales')}
   <div class="grid g-kpi">
-    ${kpi('Units Sold', n0(a.units), `${delta(a.units, b.units)} ${vsPrev()}`)}
+    ${kpi('Units Sold', n0(a.units), `${delta(a.units, b.units)} ${vsPrev()}${planNote('unit', a.units, f, t)}`)}
     ${kpi('Orders', n0(a.orders), `${delta(a.orders, b.orders)} ${vsPrev()}`)}
-    ${kpi('Revenue', usd(a.rev), `${delta(a.rev, b.rev)} ${vsPrev()}`, 'Wayfair: base cost × units. Amazon: selling price × units (+ shipping charged).')}
-    ${kpi('NMV', usd(a.net), `${delta(a.net, b.net)} ${vsPrev()}`, 'Wayfair: wholesale price paid. Amazon: net sales after promotions.')}
+    ${kpi('Revenue', usd(a.rev), `${delta(a.rev, b.rev)} ${vsPrev()}${planNote('rev', a.rev, f, t)}`, 'Wayfair: base cost × units. Amazon: selling price × units (+ shipping charged).')}
+    ${kpi('NMV', usd(a.net), `${delta(a.net, b.net)} ${vsPrev()}${planNote('netRev', a.net, f, t)}`, 'Wayfair: wholesale price paid. Amazon: net sales after promotions.')}
     ${kpi('Promotion', usd(a.promo), `${pct(a.rev ? a.promo / a.rev : null, 1)} of revenue · ${delta(a.promo, b.promo, { invert: true })}`, 'Revenue − NMV. Wayfair: promotion funding. Amazon: coupons, Buy X Get Y and other seller-funded rebates.')}
     ${kpi('GMV', usd(a.gmv), `${delta(a.gmv, b.gmv)} ${vsPrev()}`, 'Consumer spend. Wayfair: Revenue × 2 (Wayfair lists at about twice our base cost). Amazon: we are the retailer, so GMV = Revenue (listing price × units).')}
     ${kpi('Avg. Order Value', usd(a.aov), `${delta(a.aov, b.aov)} ${vsPrev()}`, 'Revenue ÷ orders')}
@@ -663,13 +668,13 @@ function viewProfit() {
   const money = v => usd(v), m2 = v => usd(v, 2), CGa = M.CG.actual || {};
   return `${pageHead('Profit')}
   <div class="grid g-kpi">
-    ${kpi('Revenue', usd(a.rev), `${delta(a.rev, b.rev)} ${vsPrev()}`)}
+    ${kpi('Revenue', usd(a.rev), `${delta(a.rev, b.rev)} ${vsPrev()}${planNote('rev', a.rev, f, t)}`)}
     ${kpi('NMV', usd(a.net), `after ${usd(a.promo)} promotion`, 'Wayfair: wholesale price paid. Amazon: net sales after seller-funded promotions (excl. sales tax, which Amazon collects and remits).')}
     ${kpi('Platform fees', usd(a.platform), [S.platform !== 'amz' ? `DDA 4% ${usd(a.dda)} · fulfillment ${usd(a.cg)}` : '', S.platform !== 'wf' ? `Amazon ${usd(a.amzFee + a.amzAccount)}${a.amzFeeEst > 0.5 ? '*' : ''}` : ''].filter(Boolean).join(' · '), 'Wayfair (verified in Partner Home): DDA 4% of wholesale + CastleGate fulfillment per unit. Amazon (SP-API Finances, exact): referral fee 15% + tax on the fee − Amazon referral-fee discount, plus account fees in the period (Professional plan $39.99 + tax/month, coupon & promotion fees). * includes an estimate for orders Amazon has not charged yet.')}
     ${kpi('COGS (landed, FIFO)', usd(a.cogs), `${pct(a.rev ? a.cogs / a.rev : null, 1)} of revenue · FOB ${usd(a.fob)}`, 'PO cost sheet landed cost + CastleGate container unload per unit, consumed first-in-first-out by PO.')}
     ${kpi('Mkt Fee', usd(a.mkt), `${pct(a.mktPct, 1)} of revenue · promo ${usd(a.promo)} + ads ${usd(a.ads)}`, 'Promotion + Ad spend')}
-    ${kpi('Returns & incidents', usd(a.returns + a.incidents), `${n0(a.returnUnits)} return${a.returnUnits === 1 ? '' : 's'} · incidents ${usd(a.incidents)}`, 'Actual Wayfair deductions. Returns are Wayfair-Managed: deduction = wholesale × (1 − 4% DDA) × 75% WMR rate.')}
-    ${kpi('Profit', usd(a.profit), `${delta(a.profit, b.profit)} ${vsPrev()}`)}
+    ${kpi('Returns & incidents', usd(a.returns + a.incidents), `${n0(a.returnUnits)} return${a.returnUnits === 1 ? '' : 's'} · incidents ${usd(a.incidents)} · plan ${usd(target('ret', f, t) || 0)}`, 'Actual Wayfair deductions. Returns are Wayfair-Managed: deduction = wholesale × (1 − 4% DDA) × 75% WMR rate.')}
+    ${kpi('Profit', usd(a.profit), `${delta(a.profit, b.profit)} ${vsPrev()}${planNote('profit', a.profit, f, t)}`)}
     ${kpi('Profit Margin', pct(a.margin, 1), `${delta(a.margin, b.margin, { pp: true })} ${vsPrev()}`, 'Profit ÷ Revenue')}
   </div>
   ${S.platform !== 'wf' ? `<div class="grid g-kpi k3">
@@ -1317,6 +1322,9 @@ Please review and reimburse ${usd(V.recover || c.refunded || 0, 2)}.
 Thank you,
 Lignarc`;
 }
+// open deductions the incident checks say we can dispute (verdict Dispute / Ask for evidence)
+function recoverable() { const I = D.incidents || { cases: [] }, all = [...(I.cases || []).map(c => ({ ch: 'wf', ...c })), ...amzReturnCases()], ctx = { cases: all };
+  const d = all.map(c => verifyCase(c, ctx)).filter(V => V.verdict === 'dispute' || V.verdict === 'evidence'); return { amt: sum(d, V => V.recover || 0), n: d.length }; }
 function viewQuality() {
   const I = D.incidents || { cases: [] }, C = SER(), Pt = I.portal || {}, pol = I.policy || {};
   const all = [...(I.cases || []).map(c => ({ ch: 'wf', ...c })), ...amzReturnCases()].filter(c => (S.platform === 'all' || c.ch === S.platform) && passProd(c.part));
@@ -1877,7 +1885,151 @@ function viewListings() {
   <p class="note">Scoring: Wayfair — name 10, bullets 15, description 10, images 15, lifestyle images 5, video 10, required attributes 15, attribute warnings 5, portal issues 5, reviews 10. Amazon — title 10, bullets 15, description 5, search terms 5, images 15, video 10 (manual), A+ 10, required attributes 10, issues 10, buyable 5, reviews 5. Unverifiable items are excluded.</p>`;
 }
 
-const VIEWS = { overview: viewOverview, sales: viewSales, profit: viewProfit, customers: viewCustomers, promos: viewPromos, listings: viewListings, ads: viewAds, quality: viewQuality, inventory: viewInventory };
+// ================= KPI & Forecast: plan (Cashflow 26+27) vs actual, NMV trend, month-end projection =================
+// Dual-axis chart: bars on the left axis, lines on the right axis. cats: [{label, key}] · bars: [{name, vals, color, ghost, outline}] · lines: [{name, vals, color, dash, dots}]
+function dualChart({ cats, bars = [], lines = [], fmtL = usdK, fmtR = usdK, tip, w = CW('full'), h = 340, click, every = 1, rightZero = true, legendExtra = '' }) {
+  const L = 56, R = 56, T = 14, B = 30, cw = w - L - R, ch = h - T - B, n = cats.length, band = cw / n;
+  const bv = bars.flatMap(b => b.vals).filter(v => v != null), lv = lines.flatMap(l => l.vals).filter(v => v != null);
+  const sl = nice(Math.max(...bv, 0)), lmin = Math.min(0, ...lv), lmax = Math.max(...lv, 0), sr = nice(Math.max(lmax - (rightZero ? 0 : lmin), 1));
+  const rMin = lmin < 0 ? -Math.ceil(-lmin / sr.step) * sr.step : 0, rMax = rMin + Math.ceil((lmax - rMin) / sr.step) * sr.step || sr.max;
+  const yl = v => T + ch - (v / sl.max) * ch, yr = v => T + ch - ((v - rMin) / ((rMax - rMin) || 1)) * ch, cx = i => L + band * i + band / 2;
+  const G = bars.filter(b => !b.overlay).length, bw = Math.min(G > 1 ? 18 : 30, band * (G > 1 ? 0.34 : 0.6)), gap = 3;
+  let s = `<svg viewBox="0 0 ${w} ${h}" role="img"><g class="grid">`;
+  for (let v = 0; v <= sl.max + 1e-9; v += sl.step) s += `<line x1="${L}" x2="${w - R}" y1="${yl(v)}" y2="${yl(v)}"/><text x="${L - 8}" y="${yl(v) + 4}" text-anchor="end">${esc(fmtL(v))}</text>`;
+  for (let v = rMin; v <= rMax + 1e-9; v += sr.step) s += `<text x="${w - R + 8}" y="${yr(v) + 4}" text-anchor="start">${esc(fmtR(v))}</text>`;
+  if (rMin < 0) s += `<line x1="${L}" x2="${w - R}" y1="${yr(0)}" y2="${yr(0)}" stroke="var(--muted)" stroke-dasharray="2 3" opacity=".6"/>`;
+  s += `</g>`;
+  cats.forEach((c, i) => {
+    s += `<g ${tip ? `data-tip="${esc(tip(i))}"` : ''} ${click ? `data-${click}="${esc(c.key)}" style="cursor:pointer"` : ''}><rect class="hit" x="${L + band * i}" y="${T}" width="${band}" height="${ch}"/>`;
+    let k = 0; const gw = G * bw + (G - 1) * gap;
+    for (const b of bars) { const v = b.vals[i]; if (v == null) { if (!b.overlay) k++; continue; }
+      const x = b.overlay ? cx(i) - gw / 2 + (b.overlayOf || 0) * (bw + gap) : cx(i) - gw / 2 + k * (bw + gap); if (!b.overlay) k++;
+      const y = yl(Math.max(0, v)), hh = T + ch - y;
+      s += b.outline ? `<path d="${rr(x, y, bw, hh, 4)}" fill="none" stroke="${b.color}" stroke-width="1.5" stroke-dasharray="4 3"/>` : `<path d="${rr(x, y, bw, hh, 4)}" fill="${b.color}" ${b.ghost ? 'fill-opacity=".22"' : ''}/>`; }
+    s += `</g>`;
+  });
+  for (const l of lines) { let d = '', on = false;
+    l.vals.forEach((v, i) => { if (v == null) { on = false; return; } d += (on ? 'L' : 'M') + cx(i) + ',' + yr(v); on = true; });
+    s += `<path d="${d}" fill="none" stroke="${l.color}" stroke-width="2" ${l.dash ? `stroke-dasharray="${l.dash}"` : ''} stroke-linejoin="round" stroke-linecap="round"/>`;
+    if (l.dots) l.vals.forEach((v, i) => { if (v != null) s += `<circle cx="${cx(i)}" cy="${yr(v)}" r="3.5" fill="var(--glass-strong)" stroke="${l.color}" stroke-width="2"/>`; }); }
+  cats.forEach((c, i) => { if (i % every === 0 || i === n - 1) s += `<text x="${cx(i)}" y="${h - 8}" text-anchor="middle" class="g-axis${c.cur ? ' cur' : ''}">${esc(c.label)}</text>`; });
+  s += `</svg>`;
+  const leg = [...bars.map(b => `<span><i style="${b.outline ? `border:1.5px dashed ${b.color};background:none` : `background:${b.color};${b.ghost ? 'opacity:.3' : ''}`}"></i>${esc(b.name)}</span>`), ...lines.map(l => `<span><i class="ln" style="border-top:2px ${l.dash ? 'dashed' : 'solid'} ${l.color};background:none;height:0;border-radius:0"></i>${esc(l.name)}</span>`)].join('');
+  return `<div class="chart">${s}</div><div class="legend">${leg}${legendExtra}</div>`;
+}
+
+// Actuals and plan for one month, with a run-rate projection for the running month
+function kpiMonth(ym) {
+  const K = D.kpi, i = K.months.indexOf(ym), dIn = daysIn(ym), first = ym + '-01', last = ym + '-' + String(dIn).padStart(2, '0'), cur = M.today.slice(0, 7);
+  const state = ym < cur ? 'past' : ym === cur ? 'live' : 'future', to = state === 'live' ? M.today : last;
+  const p = state === 'future' ? null : period(first, to), a = p ? p.a : null, dNow = state === 'live' ? +M.today.slice(8, 10) : state === 'past' ? dIn : 0;
+  const plan = k => (i >= 0 && K[k] ? K[k][i] : null);
+  // run-rate: the last 14 days (crossing into the previous month if needed)
+  let rr = null;
+  if (state === 'live') { const w = 14, f14 = addDays(M.today, -(w - 1)), r = period(f14, M.today).a, rem = dIn - dNow;
+    rr = { days: w, nmv: r.net / w, rev: r.rev / w, units: r.units / w, profit: r.profit / w, rem };
+    rr.fNmv = a.net + rr.nmv * rem; rr.fRev = a.rev + rr.rev * rem; rr.fUnits = a.units + rr.units * rem; rr.fProfit = a.profit + rr.profit * rem; }
+  const daily = new Map(); if (p) for (const x of p.ps) daily.set(x.date, (daily.get(x.date) || 0) + x.net);
+  return { ym, i, dIn, dNow, first, last, state, a, plan, rr, daily };
+}
+
+function viewKpi() {
+  const K = D.kpi; if (!K) return `${pageHead('KPI & Forecast')}<div class="empty">No plan on file</div>`;
+  const C = SER(), cur = M.today.slice(0, 7), ym = S.kpiM && K.months.includes(S.kpiM) ? S.kpiM : (K.months.includes(cur) ? cur : K.months[0]);
+  const m = kpiMonth(ym), a = m.a || {}, pl = m.plan, live = m.state === 'live', fut = m.state === 'future';
+  const ach = (v, p) => p ? v / p : null, paceF = live ? m.dNow / m.dIn : 1;
+  const colorPct = (v, cost) => v == null ? 'inherit' : (cost ? v <= 1 : v >= 1) ? 'var(--good-ink)' : 'var(--crit-ink)';
+  const PC = (v, cost) => `<b style="color:${colorPct(v, cost)}">${pct(v)}</b>`;
+  // ---- tiles
+  const fN = live ? m.rr.fNmv : a.net, need = live && m.rr.rem ? Math.max(0, (pl('netRev') - a.net) / m.rr.rem) : null;
+  const tile = (lbl, val, sub, tipTxt, frac, good) => `<div class="kpi glass ktile"><div class="lbl">${lbl}${tipTxt ? ` <span class="info" data-tip="${esc(tipTxt)}">i</span>` : ''}</div><div class="val">${val}</div><div class="meta">${sub}</div>${frac != null ? `<div class="kbar"><i style="width:${Math.min(100, Math.max(0, frac * 100))}%;background:${good ? 'var(--good)' : 'var(--s1)'}"></i>${live ? `<em style="left:${paceF * 100}%"></em>` : ''}</div>` : ''}</div>`;
+  const tiles = fut ? '' : `<div class="grid g-kpi k3">
+    ${tile('NMV', `${usd(a.net)} <span class="of">/ ${usd(pl('netRev'))}</span>`, `${pct(ach(a.net, pl('netRev')))} of plan${live ? ` · pace ${pct(paceF)} of the month` : ''}`, 'Net merchandise value: what Wayfair pays (wholesale after promotion funding) + Amazon net sales. Plan = "Net Revenue" line of Cashflow 26+27.', ach(a.net, pl('netRev')), a.net >= pl('netRev') * paceF)}
+    ${live ? tile('NMV forecast (month-end)', `${usd(fN)}`, `${PC(ach(fN, pl('netRev')))} of plan · run-rate ${usd(m.rr.nmv)}/day (last 14 days)${need ? ` · needs ${usd(need)}/day` : ''}`, 'Month-to-date NMV + average daily NMV of the last 14 days × days left in the month.', ach(fN, pl('netRev')), fN >= pl('netRev')) : tile('NMV vs plan', usd(a.net - pl('netRev')), 'gap to plan for the month', '', null)}
+    ${tile('Revenue', `${usd(a.rev)} <span class="of">/ ${usd(pl('rev'))}</span>`, `${pct(ach(a.rev, pl('rev')))} of plan${live ? ` · forecast ${usd(m.rr.fRev)}` : ''}`, 'Wayfair base cost × units + Amazon selling price × units, before promotion. Plan = "Rev".', ach(a.rev, pl('rev')), a.rev >= pl('rev') * paceF)}
+    ${tile('Units Sold', `${n0(a.units)} <span class="of">/ ${n0(pl('unit'))}</span>`, `${pct(ach(a.units, pl('unit')))} of plan${live ? ` · forecast ${n0(m.rr.fUnits)}` : ''}`, '', ach(a.units, pl('unit')), a.units >= pl('unit') * paceF)}
+    ${tile('Profit', `<span style="color:${a.profit < 0 ? 'var(--crit-ink)' : 'inherit'}">${usd(a.profit)}</span> <span class="of">/ ${usd(pl('profit'))}</span>`, `${pct(ach(a.profit, pl('profit')))} of plan${live ? ` · forecast ${usd(m.rr.fProfit)}` : ''}`, 'Same cost rules as the Profit tab (after COGS, platform fees, returns, Tried & True and ads).', ach(a.profit, pl('profit')), a.profit >= pl('profit') * paceF)}
+    ${tile('Profit Margin', `${pct(a.margin, 1)} <span class="of">/ ${pct(pl('profit') / pl('rev'), 1)}</span>`, `% Mkt Fee ${pct(a.mktPct, 1)} vs plan ${pct(pl('mkt') / pl('rev'), 1)}`, 'Profit ÷ Revenue, against the plan\'s Profit ÷ Rev.', null)}
+  </div>`;
+  // ---- month chart over the whole plan
+  const ci = K.months.indexOf(cur), ms = S.kpiAll ? K.months : K.months.filter((x, j) => j <= Math.max(ci, K.months.indexOf(ym)) + 2), MM = ms.map(kpiMonth), J = x => K.months.indexOf(x);
+  const monthTip = jj => { const x = MM[jj], A = x.a, j = J(x.ym); return tipRows(mLabel(x.ym), [['NMV plan', usd(K.netRev[j]), C[0]], ['NMV actual', A ? usd(A.net) : '—', C[0]], ...(x.rr ? [['NMV forecast', usd(x.rr.fNmv)]] : []), ['Achieved', A ? pct(A.net / K.netRev[j]) : '—'], ['Profit plan', usd(K.profit[j])], ['Profit actual', A ? usd(A.profit) : '—', C[2]], ['Units plan / actual', `${n0(K.unit[j])} / ${A ? n0(A.units) : '—'}`]]) + '<div class="tip-hint">Click to open this month</div>'; };
+  const monthChart = dualChart({ cats: ms.map(x => ({ label: mLabel(x), key: x, cur: x === ym })),
+    bars: [{ name: 'NMV plan', vals: ms.map(x => K.netRev[J(x)]), color: C[0], ghost: true }, { name: 'NMV actual', vals: MM.map(x => x.a ? x.a.net : null), color: C[0] }, { name: 'NMV forecast', vals: MM.map(x => x.rr ? x.rr.fNmv : null), color: C[0], outline: true, overlay: true, overlayOf: 1 }],
+    lines: [{ name: 'Profit plan (right)', vals: ms.map(x => K.profit[J(x)]), color: C[2], dash: '5 4' }, { name: 'Profit actual (right)', vals: MM.map(x => x.a ? x.a.profit : null), color: C[2], dots: true }],
+    tip: monthTip, click: 'kpim', h: 340 });
+  // ---- daily chart for the selected month
+  const days = Array.from({ length: m.dIn }, (_, k) => ym + '-' + String(k + 1).padStart(2, '0'));
+  let cum = 0; const cumA = days.map((d, k) => { if (fut || (live && k + 1 > m.dNow)) return null; cum += m.daily.get(d) || 0; return cum; });
+  const planDay = (pl('netRev') || 0) / m.dIn, cumP = days.map((d, k) => planDay * (k + 1));
+  const cumF = live ? days.map((d, k) => k + 1 < m.dNow ? null : a.net + m.rr.nmv * (k + 1 - m.dNow)) : days.map(() => null);
+  const dayTip = k => tipRows(dLong(days[k]), [['NMV (day)', usd(m.daily.get(days[k]) || 0), C[0]], ['Cumulative actual', cumA[k] == null ? '—' : usd(cumA[k]), C[2]], ['Cumulative plan', usd(cumP[k])], ...(cumF[k] != null ? [['Forecast', usd(cumF[k])]] : []), ...(cumA[k] != null ? [['vs plan', pct(cumA[k] / cumP[k])]] : [])]);
+  const dayChart = dualChart({ cats: days.map((d, k) => ({ label: String(k + 1), key: d })), every: m.dIn > 20 ? 4 : 2,
+    bars: [{ name: 'NMV per day', vals: days.map((d, k) => fut || (live && k + 1 > m.dNow) ? null : (m.daily.get(d) || 0)), color: C[0] }],
+    lines: [{ name: 'Cumulative plan (right)', vals: cumP, color: 'var(--muted)', dash: '5 4' }, { name: 'Cumulative actual (right)', vals: cumA, color: C[2], dots: true }, ...(live ? [{ name: 'Forecast (right)', vals: cumF, color: C[2], dash: '2 4' }] : [])],
+    tip: dayTip, h: 340, w: CW('full') });
+  // ---- plan vs actual table
+  const rows = [['Units sold', 'unit', x => x.units, n0], ['Revenue', 'rev', x => x.rev], ['GMV', 'gmv', x => x.gmv], ['Promotion', 'promo', x => x.promo, usd, 1], ['NMV (net revenue)', 'netRev', x => x.net, usd, 0, 1],
+    ['Ad spend', 'ads', x => x.ads, usd, 1], ['Mkt fee (promotion + ads)', 'mkt', x => x.mkt, usd, 1], ['COGS', 'cogs', x => x.cogs, usd, 1], ['Fulfillment (CastleGate + Multichannel)', 'wh', x => x.cg + (x.mcf || 0), usd, 1],
+    ['Amazon platform fees', 'platform', x => x.amzFee + (x.amzAccount || 0), usd, 1], ['DDA (Wayfair 4%)', 'dda', x => x.dda, usd, 1], ['Returns & incidents', 'ret', x => x.returns + x.incidents, usd, 1], ['Profit', 'profit', x => x.profit, usd, 0, 1], ['Profit margin', null, x => x.margin, v => pct(v, 1), 0, 0, 'm']];
+  const fScale = live && a.net ? m.rr.fNmv / a.net : null;
+  const tbl = `<div class="tbl-wrap"><table class="tbl pnl-tbl"><thead><tr><th>Line</th><th class="num">Plan</th><th class="num">${fut ? '' : live ? 'Month-to-date' : 'Actual'}</th>${live ? '<th class="num">Pace plan</th><th class="num">Forecast</th>' : ''}<th class="num">% of plan</th></tr></thead><tbody>${rows.map(([l, k, f, fm = usd, cost, bold, kind]) => {
+    const p = kind === 'm' ? pl('profit') / pl('rev') : pl(k), v = fut ? null : f(a), fc = live && fScale && ['unit', 'rev', 'gmv', 'netRev', 'promo', 'mkt', 'cogs'].includes(k) ? (k === 'unit' ? m.rr.fUnits : k === 'rev' ? m.rr.fRev : k === 'netRev' ? m.rr.fNmv : v * fScale) : k === 'profit' && live ? m.rr.fProfit : null;
+    const r = kind === 'm' || p == null || v == null || !p ? null : (live ? (fc != null ? fc : v / paceF) : v) / p;
+    return `<tr${bold ? ' class="b"' : ''}><td>${bold ? '<b>' : ''}${esc(l)}${bold ? '</b>' : ''}</td><td class="num">${p == null ? '—' : fm(p)}</td><td class="num${v < 0 ? ' neg' : ''}">${v == null ? '—' : fm(v)}</td>${live ? `<td class="num">${p == null || kind === 'm' ? '—' : fm(p * paceF)}</td><td class="num">${fc == null ? '—' : fm(fc)}</td>` : ''}<td class="num">${r == null ? '—' : PC(r, cost)}</td></tr>`; }).join('')}</tbody></table></div><p class="sub" style="margin-top:8px">${live ? '% of plan for the running month uses the forecast where one exists, otherwise month-to-date ÷ the days elapsed. ' : ''}Cost lines: green = at or under plan. Plan lines come from Cashflow 26+27.</p>`;
+  // ---- insights
+  const ins = [];
+  if (live) { const gap = m.rr.fNmv - pl('netRev');
+    ins.push(`At the last-14-day run-rate (${usd(m.rr.nmv)}/day) ${mLabel(ym)} closes at <b>${usd(m.rr.fNmv)}</b> NMV, ${gap >= 0 ? `<b style="color:var(--good-ink)">${usd(gap)} above</b>` : `<b style="color:var(--crit-ink)">${usd(-gap)} short of</b>`} the ${usd(pl('netRev'))} plan.${gap < 0 && m.rr.rem ? ` Closing the gap needs <b>${usd(need)}/day</b> for the remaining ${m.rr.rem} day${m.rr.rem > 1 ? 's' : ''} (${(need / Math.max(m.rr.nmv, 1)).toFixed(1)}× today's pace).` : ''}`);
+    ins.push(`Profit forecast <b>${usd(m.rr.fProfit)}</b> vs ${usd(pl('profit'))} plan. Margin ${pct(a.margin, 1)} vs plan ${pct(pl('profit') / pl('rev'), 1)} — ${a.margin >= pl('profit') / pl('rev') ? 'unit economics are on plan; the gap is volume.' : 'the gap is margin as well as volume: check promotion depth, ad spend and Amazon fulfillment cost.'}`); }
+  else if (!fut) ins.push(`${mLabel(ym)} closed at <b>${usd(a.net)}</b> NMV (${pct(ach(a.net, pl('netRev')))} of plan) and <b>${usd(a.profit)}</b> profit (${pct(ach(a.profit, pl('profit')))} of plan).`);
+  if (!fut && a.incidents + a.returns > 0) { const rc = recoverable(); ins.push(`Returns & incidents took <b>${usd(a.incidents + a.returns)}</b> this month vs ${usd(pl('ret'))} in the plan.${rc.amt ? ` ${usd(rc.amt)} is disputable (${rc.n} case${rc.n > 1 ? 's' : ''}); recovering it lifts profit to ${usd(a.profit + Math.min(rc.amt, a.incidents + a.returns))}.` : ''}`); }
+  if (!fut) { const pr = a.rev ? a.promo / a.rev : null, pp = pl('promo') / pl('rev'); if (pr != null) ins.push(`Promotion is ${pct(pr, 1)} of revenue vs ${pct(pp, 1)} in the plan; ads ${pct(a.tacos, 1)} vs ${pct(pl('ads') / pl('rev'), 1)}.${pr > pp * 1.15 ? ' Discounts run deeper than planned — every extra point of promotion comes straight out of profit.' : ''}`); }
+  { const nx = K.months[K.months.indexOf(cur) + 1]; if (nx && live) { const j = K.months.indexOf(nx); ins.push(`Next month (${mLabel(nx)}) plans <b>${usd(K.netRev[j])}</b> NMV and ${n0(K.unit[j])} units = ${usd(K.netRev[j] / daysIn(nx))}/day, ${(K.netRev[j] / daysIn(nx) / Math.max(m.rr.nmv, 1)).toFixed(1)}× the current run-rate${K.netRev[j] / daysIn(nx) > m.rr.nmv * 1.3 ? ' — needs new traffic (events, ads budget, Amazon vanities buyable) rather than pace alone' : ''}.`); } }
+  { const tot = K.months.filter(x => x <= cur), pN = sum(tot, x => K.netRev[J(x)]), aN = sum(MM.filter(x => x.a && x.ym <= cur), x => x.a.net); ins.push(`Plan to date (${mLabel(K.months[0])} – ${mLabel(cur)}): <b>${usd(aN)}</b> NMV vs ${usd(pN)} plan (${pct(pN ? aN / pN : null)}). Full plan ${mLabel(K.months[0])} – ${mLabel(K.months[K.months.length - 1])}: ${usd(sum(K.netRev, v => v))} NMV.`); }
+  const sel = `<select class="kpi-sel" data-kpisel aria-label="Month">${ms.map(x => `<option value="${x}"${x === ym ? ' selected' : ''}>${mLabel(x)}${x === cur ? ' · now' : ''}</option>`).join('')}</select>`;
+  return `${pageHead('KPI & Forecast', `${mLabel(ym)} · plan from Cashflow 26+27 vs actual (all filters apply except the date range)${live ? ` · day ${m.dNow} of ${m.dIn}` : ''}`)}
+  <section class="card glass kpi-head"><div class="card-head"><div><h3>${mLabel(ym)} ${live ? '· month-to-date' : m.state === 'past' ? '· closed' : '· plan'}</h3><p class="sub">${fut ? 'Future month — plan only' : 'Achievement and forecast against the monthly plan'}</p></div><div class="btn-row">${sel}</div></div>${tiles}</section>
+  <section class="card glass insights"><div class="card-head"><div><h3>What the plan says</h3><p class="sub">Pace, forecast and what it takes to hit plan</p></div></div><ul>${ins.map(x => `<li>${x}</li>`).join('')}</ul></section>
+  ${card(S.kpiAll ? 'Whole plan · NMV by month' : 'Plan to date · NMV by month', 'Bars = NMV plan (light) vs actual (solid), dashed outline = month-end forecast · lines = profit plan vs actual (right axis) · click a month to open it', monthChart, { cls: 'big-chart', actions: `<button class="view-toggle" data-act="kpiAll" aria-pressed="${!!S.kpiAll}">${S.kpiAll ? 'To date + 2 months' : 'Full plan (15 months)'}</button>` })}
+  ${card(`${mLabel(ym)} · NMV by day`, fut ? 'Future month: cumulative plan only' : `Bars = NMV per day · lines = cumulative NMV: plan (pro-rated by day), actual${live ? ' and forecast at the 14-day run-rate' : ''} (right axis)`, dayChart, { cls: 'big-chart' })}
+  ${S.platform === 'all' ? platformContrib() : ''}
+  ${card(`${mLabel(ym)} · plan vs actual`, 'Every line of the monthly plan', tbl)}`;
+}
+
+// Contribution by platform: how much of each metric Wayfair and Amazon bring, by month and for the selected period
+function platformContrib() {
+  const C = SER(), col = { wf: C[0], amz: C[2] }, METR = { net: ['NMV', usd], profit: ['Profit', usd], units: ['Units', n0], contrib: ['Contribution before ads', usd], ads: ['Ad spend', usd] }, mk = METR[S.pcm] ? S.pcm : 'net';
+  const val = (a, k) => k === 'contrib' ? a.profit + a.ads : a[k];
+  const first = (M.first || M.today).slice(0, 7), cur = M.today.slice(0, 7), months = []; for (let x = first; x <= cur; x = addDays(x + '-28', 7).slice(0, 7)) months.push(x);
+  const rows = months.map(ym => { const f = ym + '-01', t = ym === cur ? M.today : ym + '-' + daysIn(ym); return { ym, wf: chanPeriod('wf', f, t).a, amz: chanPeriod('amz', f, t).a }; });
+  // stacked bars (negatives drawn below zero)
+  const w = CW('wide'), h = 300, L = 56, R = 10, T = 12, B = 30, cw = w - L - R, ch = h - T - B, band = cw / Math.max(rows.length, 1), bw = Math.min(46, band * 0.55);
+  const pos = r => Math.max(0, val(r.wf, mk)) + Math.max(0, val(r.amz, mk)), neg = r => Math.min(0, val(r.wf, mk)) + Math.min(0, val(r.amz, mk));
+  const hi = Math.max(...rows.map(pos), 1), lo = Math.min(...rows.map(neg), 0), sc = nice(hi - lo), top = Math.ceil(hi / sc.step) * sc.step, bot = lo < 0 ? -Math.ceil(-lo / sc.step) * sc.step : 0;
+  const y = v => T + (top - v) / ((top - bot) || 1) * ch;
+  let s = `<svg viewBox="0 0 ${w} ${h}" role="img"><g class="grid">`; for (let v = bot; v <= top + 1e-9; v += sc.step) s += `<line x1="${L}" x2="${w - R}" y1="${y(v)}" y2="${y(v)}"/><text x="${L - 8}" y="${y(v) + 4}" text-anchor="end">${esc(METR[mk][1] === usd ? usdK(v) : n0(v))}</text>`; s += `</g>`;
+  rows.forEach((r, i) => { const x = L + band * i + (band - bw) / 2, tW = val(r.wf, mk), tA = val(r.amz, mk), tot = tW + tA;
+    const tipH = tipRows(mLabel(r.ym) + ' · ' + METR[mk][0], [['Wayfair', METR[mk][1](tW), col.wf], ['Amazon', METR[mk][1](tA), col.amz], ['Total', METR[mk][1](tot)], ['Wayfair share', tot ? pct(tW / tot) : '—'], ['Amazon share', tot ? pct(tA / tot) : '—']]);
+    s += `<g data-tip="${esc(tipH)}"><rect class="hit" x="${L + band * i}" y="${T}" width="${band}" height="${ch}"/>`;
+    let up = 0, dn = 0; for (const [ch2, v] of [['wf', tW], ['amz', tA]]) { if (!v) continue; if (v > 0) { s += `<rect x="${x}" y="${y(up + v)}" width="${bw}" height="${Math.max(0, y(up) - y(up + v) - 1)}" rx="3" fill="${col[ch2]}"/>`; up += v; } else { s += `<rect x="${x}" y="${y(dn) + 1}" width="${bw}" height="${Math.max(0, y(dn + v) - y(dn) - 1)}" rx="3" fill="${col[ch2]}" fill-opacity=".75"/>`; dn += v; } }
+    s += `</g><text x="${L + band * i + band / 2}" y="${h - 8}" text-anchor="middle" class="g-axis">${esc(mLabel(r.ym))}</text>`; });
+  if (bot < 0) s += `<line x1="${L}" x2="${w - R}" y1="${y(0)}" y2="${y(0)}" stroke="var(--muted)"/>`;
+  s += `</svg>`;
+  // share table for the selected period
+  const [f, t] = range(), W = chanPeriod('wf', f, t).a, Z = chanPeriod('amz', f, t).a;
+  // shares only make sense when both parts are positive; otherwise show the amounts and who adds / subtracts
+  const share = [['Units', 'units', n0], ['Orders', 'orders', n0], ['Revenue', 'rev', usd], ['NMV', 'net', usd], ['Contribution before ads', 'contrib', usd], ['Ad spend', 'ads', usd], ['Profit', 'profit', usd]].map(([l, k, fm]) => { const a = val(W, k), b = val(Z, k), tt = a + b, ok = a >= 0 && b >= 0 && tt > 0; return { l, a, b, tt, fm, ok, sa: ok ? a / tt : null, sb: ok ? b / tt : null }; });
+  const bar = r => r.ok ? `<div class="sbar"><i style="width:${r.sa * 100}%;background:${col.wf}"></i><i style="width:${r.sb * 100}%;background:${col.amz}"></i></div>` : `<div class="sbar neg">${[['Wayfair', r.a], ['Amazon', r.b]].filter(x => x[1] < 0).map(x => `${x[0]} −${r.fm(-x[1])}`).join(' · ') || 'no value'}</div>`;
+  const tbl = `<div class="tbl-wrap"><table class="tbl contrib-tbl"><thead><tr><th>Metric</th><th class="num"><i class="sw" style="background:${col.wf}"></i>Wayfair</th><th class="num"><i class="sw" style="background:${col.amz}"></i>Amazon</th></tr></thead><tbody>${share.map(r => `<tr><td><b>${esc(r.l)}</b><div class="sub">total ${r.fm(r.tt)}</div>${bar(r)}</td><td class="num${r.a < 0 ? ' neg' : ''}">${r.ok ? pct(r.sa) : r.fm(r.a)}${r.ok ? `<div class="sub">${r.fm(r.a)}</div>` : ''}</td><td class="num${r.b < 0 ? ' neg' : ''}">${r.ok ? pct(r.sb) : r.fm(r.b)}${r.ok ? `<div class="sub">${r.fm(r.b)}</div>` : ''}</td></tr>`).join('')}</tbody></table></div>`;
+  const btns = `<div class="btn-row">${Object.entries(METR).map(([k, [l]]) => `<button class="view-toggle" data-pcm="${k}" aria-pressed="${mk === k}">${esc(l.split(' ')[0])}</button>`).join('')}</div>`;
+  const nSh = share[3], pSh = share[6];
+  const note = `Wayfair brings ${nSh.ok ? pct(nSh.sa) : '—'} of NMV in the selected period; profit: Wayfair ${usd(pSh.a)}, Amazon ${usd(pSh.b)}.`;
+  return `<div class="grid g-21">${card('Contribution by platform · by month', `Stacked ${METR[mk][0]} per month: Wayfair vs Amazon (negative values below the line) · hover for shares`, `<div class="chart">${s}</div><div class="legend"><span><i style="background:${col.wf}"></i>Wayfair</span><span><i style="background:${col.amz}"></i>Amazon</span></div>`, { actions: btns })}
+  ${card('Platform share · selected period', note, tbl)}</div>`;
+}
+
+const VIEWS = { overview: viewOverview, kpi: viewKpi, sales: viewSales, profit: viewProfit, customers: viewCustomers, promos: viewPromos, listings: viewListings, ads: viewAds, quality: viewQuality, inventory: viewInventory };
 function render() {
   renderSidebar();
   const y = scrollY; $('#view').innerHTML = VIEWS[S.tab](); if (render.keep) scrollTo(0, y); render.keep = false; loadMedia();
@@ -1912,11 +2064,14 @@ sb.addEventListener('change', e => {
 sb.addEventListener('toggle', e => { const d = e.target; if (d.dataset && d.dataset.ms) S.open[d.dataset.ms] = d.open; }, true);
 $('#view').addEventListener('error', e => { const i = e.target; if (i.tagName === 'IMG' && i.dataset.alt && i.src !== i.dataset.alt) { i.src = i.dataset.alt; i.dataset.alt = ''; } else if (i.tagName === 'IMG' && i.classList.contains('lthumb')) i.style.visibility = 'hidden'; }, true);
 $('#view').addEventListener('toggle', e => { const d = e.target; if (d.dataset && d.dataset.ld) S.open['ld' + d.dataset.ld] = d.open; }, true);
+$('#view').addEventListener('change', e => { const ks = e.target.closest('[data-kpisel]'); if (ks) { S.kpiM = ks.value; rerender(); } });
 $('#view').addEventListener('click', e => {
   const th = e.target.closest('th[data-sort]');
   if (th) { const id = th.closest('table').dataset.table, k = th.dataset.sort, cur = S.sort[id] || {}; S.sort[id] = { k, d: cur.k === k && cur.d === 'desc' ? 'asc' : 'desc' }; rerender(); return; }
   const g = e.target.closest('[data-gran]'); if (g) { S.gran = g.dataset.gran; rerender(); return; }
   const am = e.target.closest('[data-adm]'); if (am) { S.adm = am.dataset.adm; rerender(); return; }
+  const km = e.target.closest('[data-kpim]'); if (km) { S.kpiM = km.dataset.kpim; if (S.tab !== 'kpi') setTab('kpi'); else rerender(); return; }
+  const pc = e.target.closest('[data-pcm]'); if (pc) { S.pcm = pc.dataset.pcm; rerender(); return; }
   const cp = e.target.closest('[data-copy]'); if (cp) { const t = cp.parentElement.querySelector('textarea'); try { navigator.clipboard.writeText(t.value); cp.textContent = 'Copied'; } catch (er) { t.select(); } return; }
   const go = e.target.closest('[data-goto]'); if (go) { setTab(go.dataset.goto); return; }
   const b = e.target.closest('[data-act]'); if (b) { if (b.dataset.act === 'kpiAll') S.kpiAll = !S.kpiAll; if (b.dataset.act === 'hideZero') S.hideZero = !S.hideZero; if (b.dataset.act === 'stAll') S.stAll = !S.stAll; rerender(); return; }

@@ -57,7 +57,7 @@
       for (const a of ATTRS) if (o[a] != null && d[a] === el.getAttribute(a)) el.setAttribute(a, o[a]); origA.delete(el); doneA.delete(el); }
   }
   // nav: Vietnamese long label on desktop, short label in the phone tab bar
-  const NAV = { overview: ['Tổng quan', 'Tổng'], sales: ['Doanh số', 'Bán'], profit: ['Lợi nhuận', 'Lãi'], customers: ['Khách hàng', 'Khách'], promos: ['Khuyến mãi', 'KM'], listings: ['Listing', 'Listing'], ads: ['Quảng cáo', 'QC'], quality: ['Sự cố & Hoàn', 'Sự cố'], inventory: ['Tồn kho & PO', 'Kho'] };
+  const NAV = { overview: ['Tổng quan', 'Tổng'], kpi: ['KPI & Dự phóng', 'KPI'], sales: ['Doanh số', 'Bán'], profit: ['Lợi nhuận', 'Lãi'], customers: ['Khách hàng', 'Khách'], promos: ['Khuyến mãi', 'KM'], listings: ['Listing', 'Listing'], ads: ['Quảng cáo', 'QC'], quality: ['Sự cố & Hoàn', 'Sự cố'], inventory: ['Tồn kho & PO', 'Kho'] };
   function nav(vi) { document.querySelectorAll('.tabs button[data-tab]').forEach(b => { const v = NAV[b.dataset.tab]; if (!v) return;
     if (vi) { if (b.dataset.en == null) b.dataset.en = [...b.querySelectorAll('span')].map(x => x.outerHTML).join(''); b.querySelectorAll('span').forEach(x => x.remove()); b.insertAdjacentHTML('beforeend', `<span class="l" data-notr>${v[0]}</span><span class="s" data-notr>${v[1]}</span>`); }
     else if (b.dataset.en != null) { b.querySelectorAll('span').forEach(x => x.remove()); b.insertAdjacentHTML('beforeend', b.dataset.en); delete b.dataset.en; } }); }
