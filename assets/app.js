@@ -2077,19 +2077,20 @@ function viewBrief() {
     ? L(`NMV forecast <b>${usd(km.rr.fNmv)}</b> = <b>${pct(ratio)}</b> of the ${usd(pl('netRev'))} plan · profit forecast <b>${usd(km.rr.fProfit)}</b> vs ${usd(pl('profit'))}`, `Dự phóng NMV <b>${usd(km.rr.fNmv)}</b> = <b>${pct(ratio)}</b> plan ${usd(pl('netRev'))} · dự phóng Profit <b>${usd(km.rr.fProfit)}</b> / plan ${usd(pl('profit'))}`)
     : L(`NMV <b>${usd(a.net)}</b> = <b>${pct(ratio)}</b> of plan for the period · profit <b>${usd(a.profit)}</b>`, `NMV <b>${usd(a.net)}</b> = <b>${pct(ratio)}</b> plan của kỳ · Profit <b>${usd(a.profit)}</b>`);
   // ---- scorecard
-  const tileB = (lbl, val, { plan, cur: v, prevV, cost, isPct, sub = '', tipT = '' } = {}) => {
+  const ser = briefSeries(f, t);
+  const tileB = (lbl, val, { plan, cur: v, prevV, cost, isPct, sub = '', tipT = '', sp } = {}) => {
     const ach = plan ? (isPct ? null : v / plan) : null, ok = plan == null ? null : isPct ? (cost ? v <= plan : v >= plan) : (cost ? v <= plan : v >= plan);
     const dl = prevV != null ? delta(v, prevV, { invert: !!cost, pp: !!isPct }) : '';
-    return `<div class="kpi glass ktile btile"><div class="lbl">${lbl}${tipT ? ` <span class="info" data-tip="${esc(tipT)}">i</span>` : ''}</div><div class="val">${val}</div>
+    return `<div class="kpi glass ktile btile"><div class="lbl">${lbl}${tipT ? ` <span class="info" data-tip="${esc(tipT)}">i</span>` : ''}</div><div class="val">${val}</div>${sp ? spark(sp, cost ? cssv('--s2') : SER()[0]) : ''}
       ${NT('div', `${plan != null ? `<span class="pl ${ok ? 'ok' : 'no'}">${isPct ? `plan ${pct(plan, 1)}` : v < 0 || plan < 0 ? `plan ${usd(plan)}` : `${pct(ach)} plan`}</span>` : ''}${dl}${sub ? `<span class="sub2">${sub}</span>` : ''}`, 'meta')}
       ${plan && !isPct ? `<div class="kbar"><i style="width:${Math.min(100, Math.max(0, (ach || 0) * 100))}%;background:${ok ? 'var(--good)' : 'var(--s1)'}"></i></div>` : ''}</div>`; };
   const tiles = `<div class="grid g-kpi k3 bscore">
-    ${tileB('NMV', usd(a.net), { plan: P('netRev'), cur: a.net, prevV: b.net, sub: live && R0.mode === 'month' ? L(`forecast ${usd(km.rr.fNmv)}`, `dự phóng ${usd(km.rr.fNmv)}`) : '', tipT: 'Net merchandise value: Wayfair wholesale after promotion funding + Amazon net sales. Plan pro-rated by day from Cashflow 26+27.' })}
-    ${tileB('Units Sold', n0(a.units), { plan: P('unit'), cur: a.units, prevV: b.units, sub: L(`${n0(a.orders)} orders`, `${n0(a.orders)} đơn`) })}
-    ${tileB('Profit', `<span class="${a.profit < 0 ? 'neg' : ''}">${usd(a.profit)}</span>`, { plan: P('profit'), cur: a.profit, prevV: b.profit, sub: live && R0.mode === 'month' ? L(`forecast ${usd(km.rr.fProfit)}`, `dự phóng ${usd(km.rr.fProfit)}`) : '', tipT: 'After COGS (FIFO), platform fees, Tried & True, returns & incidents and ads.' })}
-    ${tileB('Profit Margin', pct(a.margin, 1), { plan: planM, cur: a.margin, prevV: b.margin, isPct: 1 })}
-    ${tileB('% Mkt Fee', pct(a.mktPct, 1), { plan: planMkt, cur: a.mktPct, prevV: b.mktPct, isPct: 1, cost: 1, sub: `${usd(a.mkt)} · TACoS ${pct(a.tacos, 1)}`, tipT: '(Promotion + ad spend) ÷ Revenue' })}
-    ${tileB('% Returns & Incidents', pct(retPct, 1), { plan: planRet, cur: retPct, prevV: b.rev ? (b.returns + b.incidents) / b.rev : null, isPct: 1, cost: 1, sub: usd(a.returns + a.incidents), tipT: 'Wayfair returns + incident deductions + Amazon refunds ÷ Revenue' })}
+    ${tileB('NMV', usd(a.net), { sp: ser.net, plan: P('netRev'), cur: a.net, prevV: b.net, sub: live && R0.mode === 'month' ? L(`forecast ${usd(km.rr.fNmv)}`, `dự phóng ${usd(km.rr.fNmv)}`) : '', tipT: 'Net merchandise value: Wayfair wholesale after promotion funding + Amazon net sales. Plan pro-rated by day from Cashflow 26+27.' })}
+    ${tileB('Units Sold', n0(a.units), { sp: ser.units, plan: P('unit'), cur: a.units, prevV: b.units, sub: L(`${n0(a.orders)} orders`, `${n0(a.orders)} đơn`) })}
+    ${tileB('Profit', `<span class="${a.profit < 0 ? 'neg' : ''}">${usd(a.profit)}</span>`, { sp: ser.profit, plan: P('profit'), cur: a.profit, prevV: b.profit, sub: live && R0.mode === 'month' ? L(`forecast ${usd(km.rr.fProfit)}`, `dự phóng ${usd(km.rr.fProfit)}`) : '', tipT: 'After COGS (FIFO), platform fees, Tried & True, returns & incidents and ads.' })}
+    ${tileB('Profit Margin', pct(a.margin, 1), { sp: ser.margin, plan: planM, cur: a.margin, prevV: b.margin, isPct: 1 })}
+    ${tileB('% Mkt Fee', pct(a.mktPct, 1), { sp: ser.mkt, plan: planMkt, cur: a.mktPct, prevV: b.mktPct, isPct: 1, cost: 1, sub: `${usd(a.mkt)} · TACoS ${pct(a.tacos, 1)}`, tipT: '(Promotion + ad spend) ÷ Revenue' })}
+    ${tileB('% Returns & Incidents', pct(retPct, 1), { sp: ser.ret, plan: planRet, cur: retPct, prevV: b.rev ? (b.returns + b.incidents) / b.rev : null, isPct: 1, cost: 1, sub: usd(a.returns + a.incidents), tipT: 'Wayfair returns + incident deductions + Amazon refunds ÷ Revenue' })}
   </div>`;
   // ---- SKU model + signals
   const sm = skuModel(t), byCls = groupBy(sm.rows, r => r.cls), hi = [], lo = [];
@@ -2164,9 +2165,9 @@ function viewBrief() {
   return `${pageHead(L('Executive Brief', 'Báo cáo điều hành'), `${R0.mode === 'day' ? dLong(f) : `${R0.label} · ${dLong(f)} – ${dLong(t)}`} · ${L('vs', 'so với')} ${R0.cmp} · ${L('US Pacific (LA) days', 'theo ngày giờ LA (PT)')}`)}
   <section class="card glass brief-top">
     <div class="bt-row">${modeBtns}${monSel}<div class="sp"></div><button class="view-toggle" data-act="copyBrief">${L('Copy summary', 'Copy tóm tắt')}</button><button class="view-toggle" data-act="present" aria-pressed="${!!S.present}">${S.present ? L('Exit present', 'Thoát trình chiếu') : L('Present', 'Trình chiếu')}</button></div>
-    ${vs ? `<div class="verdict ${vs[0]}"><span class="pill">${vs[1]}</span>${NT('span', headline)}</div>` : ''}
-    ${tiles}
   </section>
+  ${briefHero(a, b, R0, km, P, ser, vs)}
+  ${tiles}
   <div class="grid g-2 sigs">
     ${card(L('Highlights', 'Điểm sáng'), '', `<div class="siglist">${sigList(hi.slice(0, 4), 'good')}</div>`)}
     ${card(L('Watch-outs', 'Điểm cần xử lý'), '', `<div class="siglist">${sigList(lo.slice(0, 5), 'bad')}</div>`)}
@@ -2176,8 +2177,12 @@ function viewBrief() {
     ${card(L(`${mV(ym)} burn-up`, `Tiến độ ${mV(ym)}`), L('Cumulative NMV vs plan', 'NMV lũy kế so với plan'), burnUp(km, { w: CW('third') }))}
   </div>` : ''}
   <div class="grid g-2">
-    ${card(L('Where revenue goes', 'Doanh thu đi về đâu'), L('Revenue → profit for the period · hover for % of revenue', 'Từ Revenue đến Profit trong kỳ · rê chuột để xem % Revenue'), waterfall(wSteps, { w: CW('half'), h: 300 }))}
+    ${card(L('Where the NMV comes from', 'NMV đến từ đâu'), L('Last 30 days · tile size = NMV · color = SKU class', '30 ngày gần nhất · diện tích = NMV · màu = nhóm SKU'), treemap(sm.rows.filter(r => r.net > 0).map(r => ({ label: r.part, v: r.net, color: clsColor(r.cls), tip: tipRows(r.part + ' · ' + clsName(r.cls), [['NMV (30d)', usd(r.net)], ['Units', n0(r.units)], ['Margin after ads', pct(r.mA, 1)], ['TACoS', pct(r.tacos, 1)]]) })), { w: CW('half'), h: 320 }))}
     ${card(L('Cost ratios vs plan', 'Tỷ lệ chi phí so với plan'), L(`% of revenue · tick = ${mV(ym)} plan`, `% Revenue · vạch = plan ${mV(ym)}`), bul)}
+  </div>
+  <div class="grid g-21">
+    ${card(L('Why profit differs from plan', 'Vì sao Profit lệch plan'), L('Plan profit → actual: volume effect, then each cost line vs its plan ratio at actual revenue', 'Từ Profit plan đến thực tế: ảnh hưởng sản lượng, rồi từng dòng chi phí so với tỷ lệ plan trên Revenue thực tế'), profitBridge(a, P, { w: CW('wide') }), { cls: 'big-chart' })}
+    ${km && km.state !== 'future' ? card(L(`${mV(ym)} day by day`, `${mV(ym)} theo từng ngày`), L('NMV heat calendar', 'Lịch nhiệt NMV'), heatCal(km)) : ''}
   </div>
   ${both ? platformContrib() : ''}
   ${card(L('SKU portfolio', 'Phân loại SKU'), L('Last 30 days · bubble = NMV · x = units · y = margin after ads · hover a class for its rule and action', '30 ngày gần nhất · bong bóng = NMV · trục x = units · trục y = margin sau ads · rê chuột vào nhóm để xem tiêu chí & hành động'), `<div class="cchips">${clsChips}</div>${skuBubble(sm)}${skuTbl}`)}
@@ -2189,6 +2194,92 @@ function viewBrief() {
   ${kp ? `<details class="card glass fold"><summary><h3>${L(`${mV(ym)} · plan vs actual, every line`, `${mV(ym)} · plan vs thực tế từng dòng`)}</h3></summary>${kp.tbl}</details>` : ''}
   ${both ? `<details class="card glass fold"><summary><h3>Channel P&amp;L</h3></summary>${channelPnl(f, t).replace(/^<section[^>]*>/, '<div>').replace(/<\/section>$/, '</div>')}</details>` : ''}`;
 }
+
+// ===== Brief "wow" layer: hero, sparks, profit bridge, treemap, heat calendar, slide-mode presenting =====
+// daily series for sparklines (at least 14 days, ending at t)
+function briefSeries(f, t) {
+  const f0 = diffDays(f, t) < 13 ? addDays(t, -13) : f, days = daysOf(f0, t);
+  const per = days.map(d => period(d, d).a);
+  return { days, net: per.map(x => x.net), units: per.map(x => x.units), profit: per.map(x => x.profit), margin: per.map(x => x.rev ? x.profit / x.rev : null), mkt: per.map(x => x.rev ? x.mkt / x.rev : null), ret: per.map(x => x.rev ? (x.returns + x.incidents) / x.rev : null) };
+}
+// plan profit → actual profit, explained (volume effect, then every cost line at actual revenue)
+function profitBridge(a, P, { w = CW('wide'), h = 330 } = {}) {
+  const pr = P('rev'); if (!pr) return '<div class="empty">No plan for this period</div>';
+  const at = k => (P(k) || 0) / pr * a.rev, pm = (P('profit') || 0) / pr;
+  const st = [{ l: L('Plan profit', 'Profit plan'), v: P('profit'), t: 1 }, { l: L('Volume', 'Sản lượng'), v: (a.rev - pr) * pm, why: L('Revenue vs plan × plan margin', 'Revenue chênh plan × margin plan') },
+    { l: L('Promotion', 'Khuyến mãi'), v: -(a.promo - at('promo')) }, { l: 'COGS', v: -(a.cogs - at('cogs')) },
+    { l: L('Fees & fulfillment', 'Phí sàn & fulfillment'), v: -(a.platform - (at('platform') + at('wh') + at('dda'))) },
+    { l: L('Returns & incidents', 'Hoàn hàng & sự cố'), v: -((a.returns + a.incidents) - at('ret')) }, { l: 'Ads', v: -(a.ads - at('ads')) }];
+  const other = a.profit - sum(st, s => s.v); if (Math.abs(other) >= 1) st.push({ l: L('T&T & other', 'T&T & khác'), v: other, why: L(`Tried & True cost ${usd(a.ttCost)} (not in plan) + plan items without an actual line`, `Chi phí Tried & True ${usd(a.ttCost)} (không có trong plan) + các dòng plan không có số thực tế tương ứng`) });
+  st.push({ l: L('Actual profit', 'Profit thực tế'), v: a.profit, t: 1 });
+  let run = 0; const bars = st.map(s => { const b = s.t ? { ...s, y0: 0, y1: s.v } : { ...s, y0: run, y1: run + s.v }; run = s.t ? s.v : run + s.v; return b; });
+  const Lm = 60, R = 10, T = 26, B = 46, n = bars.length, band = (w - Lm - R) / n, bw = Math.min(54, band * .62);
+  const lo = Math.min(0, ...bars.flatMap(b => [b.y0, b.y1])), hi = Math.max(0, ...bars.flatMap(b => [b.y0, b.y1])), sc = nice(hi - lo), top = Math.ceil(hi / sc.step) * sc.step, bot = lo < 0 ? -Math.ceil(-lo / sc.step) * sc.step : 0;
+  const Y = v => T + (top - v) / ((top - bot) || 1) * (h - T - B), C = SER();
+  let s = `<svg viewBox="0 0 ${w} ${h}" role="img" class="anim-bars"><g class="grid">`;
+  for (let v = bot; v <= top + 1e-9; v += sc.step) s += `<line x1="${Lm}" x2="${w - R}" y1="${Y(v)}" y2="${Y(v)}"/><text x="${Lm - 8}" y="${Y(v) + 4}" text-anchor="end">${esc(usdK(v))}</text>`;
+  s += `</g><line class="axis" x1="${Lm}" x2="${w - R}" y1="${Y(0)}" y2="${Y(0)}"/>`;
+  bars.forEach((b, i) => { const x = Lm + band * i + (band - bw) / 2, y1 = Y(Math.max(b.y0, b.y1)), y2 = Y(Math.min(b.y0, b.y1)), col = b.t ? (b.v < 0 ? cssv('--crit') : C[0]) : b.v >= 0 ? cssv('--good') : cssv('--crit');
+    s += `<g data-tip="${esc(tipRows(b.l, [[b.t ? 'Amount' : 'Impact', (b.v > 0 && !b.t ? '+' : '') + usd(b.v)], ...(b.why ? [['How', b.why]] : []), ...(a.rev && !b.t ? [['% of revenue', pct(b.v / a.rev, 1)]] : [])]))}"><rect class="hit" x="${Lm + band * i}" y="${T}" width="${band}" height="${h - T - B}"/><rect x="${x}" y="${y1}" width="${bw}" height="${Math.max(2, y2 - y1)}" rx="4" fill="${col}"${b.t ? '' : ' fill-opacity=".85"'}/>
+      <text class="val-lbl" x="${x + bw / 2}" y="${y1 - 7}" text-anchor="middle">${esc((b.v > 0 && !b.t ? '+' : '') + usdK(b.v))}</text></g>`;
+    const wds = b.l.split(' '); s += `<text x="${x + bw / 2}" y="${h - 28}" text-anchor="middle">${esc(wds.slice(0, 2).join(' '))}</text>${wds.length > 2 ? `<text x="${x + bw / 2}" y="${h - 14}" text-anchor="middle">${esc(wds.slice(2).join(' '))}</text>` : ''}`;
+    if (i < n - 1) s += `<line x1="${x + bw}" x2="${x + band}" y1="${Y(b.t ? b.v : b.y1)}" y2="${Y(b.t ? b.v : b.y1)}" stroke="var(--axis)" stroke-dasharray="3 3"/>`; });
+  s += '</svg>';
+  const worst = st.filter(x => !x.t).sort((x, y) => x.v - y.v)[0];
+  return `<div class="chart">${s}</div>${NT('p', worst && worst.v < 0 ? L(`Biggest drag: <b>${worst.l}</b> ${usd(worst.v)} vs plan.`, `Kéo lùi lớn nhất: <b>${worst.l}</b> ${usd(worst.v)} so với plan.`) : '', 'sub bridge-note')}`;
+}
+// squarified treemap of NMV by SKU, colored by portfolio class
+function treemap(items, { w = CW('half'), h = 300 } = {}) {
+  items = items.filter(x => x.v > 0).sort((a, b) => b.v - a.v); const tot = sum(items, x => x.v); if (!tot) return '<div class="empty">No sales</div>';
+  const out = [], worst = (row, side) => { const s = sum(row, r => r.a), mx = Math.max(...row.map(r => r.a)), mn = Math.min(...row.map(r => r.a)); return Math.max(side * side * mx / (s * s), s * s / (side * side * mn)); };
+  let rect = { x: 0, y: 0, w, h }, rest = items.map(x => ({ ...x, a: x.v / tot * w * h }));
+  while (rest.length) { const side = Math.min(rect.w, rect.h); let row = [rest[0]], i = 1;
+    while (i < rest.length && worst([...row, rest[i]], side) <= worst(row, side)) row.push(rest[i++]);
+    const s = sum(row, r => r.a), thick = s / side; let off = 0;
+    for (const r of row) { const len = r.a / thick; out.push(rect.w >= rect.h ? { ...r, x: rect.x, y: rect.y + off, w: thick, h: len } : { ...r, x: rect.x + off, y: rect.y, w: len, h: thick }); off += len; }
+    rect = rect.w >= rect.h ? { x: rect.x + thick, y: rect.y, w: rect.w - thick, h: rect.h } : { x: rect.x, y: rect.y + thick, w: rect.w, h: rect.h - thick }; rest = rest.slice(i); }
+  return `<div class="tmap" style="height:${h}px">${out.map(r => `<div style="left:${r.x / w * 100}%;top:${r.y / h * 100}%;width:${r.w / w * 100}%;height:${r.h / h * 100}%;--c:${r.color}" data-tip="${esc(r.tip)}">${r.w > 54 && r.h > 34 ? `<b>${esc(r.label)}</b><span>${usdK(r.v)} · ${pct(r.v / tot)}</span>` : ''}</div>`).join('')}</div>`;
+}
+// month heat calendar of daily NMV
+function heatCal(m) {
+  const C = SER(), days = Array.from({ length: m.dIn }, (_, k) => m.ym + '-' + String(k + 1).padStart(2, '0')), mx = Math.max(1, ...days.map(d => m.daily.get(d) || 0)), plan = (m.plan('netRev') || 0) / m.dIn;
+  const first = (new Date(m.first + 'T00:00:00Z').getUTCDay() + 6) % 7, hd = VI() ? ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'] : DOW;
+  const cell = (d, k) => { const fut = d > M.today, v = m.daily.get(d) || 0, a = v ? .15 + .85 * v / mx : 0;
+    return `<div class="hc${fut ? ' fut' : ''}${v >= plan && v ? ' hit' : ''}" style="background:${v ? `color-mix(in srgb, ${C[0]} ${Math.round(a * 100)}%, transparent)` : ''};color:${a > .55 ? '#fff' : 'var(--ink)'}" data-tip="${esc(tipRows(dLong(d), [['NMV', usd(v)], ['Daily plan', usd(plan)], ['vs plan', plan ? pct(v / plan) : '—']]))}"><i>${k + 1}</i>${v ? `<b>${usdK(v)}</b>` : ''}</div>`; };
+  return `<div class="hcal">${hd.map(x => `<span class="hh">${x}</span>`).join('')}${'<div class="hc nil"></div>'.repeat(first)}${days.map(cell).join('')}</div><div class="legend"><span><i style="background:${C[0]}"></i>${L('Darker = more NMV', 'Đậm hơn = NMV cao hơn')}</span><span><i class="ring-i"></i>${L('Beat the daily plan', 'Vượt plan ngày')} (${usdK(plan)})</span></div>`;
+}
+// big hero for the brief
+function briefHero(a, b, R0, km, P, ser, vs) {
+  const live = km && km.state === 'live' && R0.mode === 'month', goal = R0.mode === 'month' && km ? km.plan('netRev') : P('netRev'), frac = goal ? a.net / goal : 0, C = SER();
+  const fc = live && km.rr ? km.rr.fNmv : null, chg = b.net ? a.net / b.net - 1 : null;
+  return `<section class="card glass bhero">
+    <div class="bh-ring">${ring(frac, L('of plan', 'của plan'), frac >= (live ? km.dNow / km.dIn : 1) ? cssv('--good') : C[0])}</div>
+    <div class="bh-main">
+      <div class="bh-k">NMV · ${esc(R0.label)}</div>
+      <div class="bh-v"><span data-count="${Math.round(a.net)}">${usd(a.net)}</span><small>/ ${usd(goal)}</small></div>
+      ${NT('div', `${vs ? `<span class="pill ${vs[0]}">${vs[1]}</span>` : ''}${chg != null ? `<span class="chip ${chg >= 0 ? 'up' : 'down'}">${chg >= 0 ? '▲' : '▼'} ${pct(Math.abs(chg))} ${L('vs', 'so với')} ${R0.cmp}</span>` : ''}${fc != null ? `<span class="chip">${L('Forecast', 'Dự phóng')} <b>${usd(fc)}</b> · ${pct(fc / goal)}</span>` : ''}${live && km.rr && km.rr.rem ? `<span class="chip">${L('Need', 'Cần')} <b>${usd(Math.max(0, (goal - a.net) / km.rr.rem))}</b>/${L('day', 'ngày')}</span>` : ''}`, 'bh-chips')}
+      <div class="bh-stats">${[['Orders', n0(a.orders)], ['AOV', usd(a.aov)], [L('NMV / day', 'NMV / ngày'), usd(a.net / Math.max(1, ser.days.filter(d => d >= R0.f && d <= R0.t).length))], [L('Best day', 'Ngày cao nhất'), (() => { const i = ser.net.indexOf(Math.max(...ser.net)); return `${usdK(ser.net[i])} · ${dV(ser.days[i])}`; })()], ['Profit', usd(a.profit)]].map(([k, v]) => `<div><span>${k}</span><b class="${k === 'Profit' && a.profit < 0 ? 'neg' : ''}">${v}</b></div>`).join('')}</div>
+    </div>
+    <div class="bh-spark">${spark(ser.net, C[0])}<span>${L('NMV per day', 'NMV theo ngày')} · ${dV(ser.days[0])} – ${dV(ser.days[ser.days.length - 1])}</span></div>
+  </section>`;
+}
+// slide-mode presenting: every top-level block of the page is one slide (← → space, Esc to exit)
+function applySlides() {
+  const kids = [...$('#view').children].filter(x => !x.classList.contains('page-head') && !x.classList.contains('brief-top'));
+  document.body.classList.toggle('present', !!S.present);
+  let nav = $('#slideNav');
+  if (!S.present || S.tab !== 'overview') { kids.forEach(k => k.classList.remove('slide-cur')); if (nav) nav.remove(); animateIn(); return; }
+  S.slide = Math.max(0, Math.min(kids.length - 1, S.slide || 0));
+  kids.forEach((k, i) => k.classList.toggle('slide-cur', i === S.slide));
+  if (!nav) { nav = document.createElement('div'); nav.id = 'slideNav'; document.body.appendChild(nav); }
+  nav.innerHTML = `<button data-slide="-1" aria-label="Previous">‹</button><span>${S.slide + 1} / ${kids.length}</span><button data-slide="1" aria-label="Next">›</button><button data-slide="x" aria-label="Exit">✕</button>`;
+  animateIn();
+}
+function animateIn() {
+  $$('#view [data-count]').forEach(el => { if (el.dataset.done) return; el.dataset.done = 1; const to = +el.dataset.count, t0 = performance.now(), dur = 900;
+    const step = now => { const p = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - p, 3); el.textContent = usd(to * e); if (p < 1) requestAnimationFrame(step); }; requestAnimationFrame(step); });
+}
+
 // plain-text summary for Zalo / email
 function briefText() {
   const R0 = briefRange(), a = period(R0.f, R0.t).a, b = period(R0.pf, R0.pt).a, km = D.kpi && D.kpi.months.includes(R0.ym) ? kpiMonth(R0.ym) : null, sm = skuModel(R0.t);
@@ -2204,7 +2295,7 @@ function briefText() {
 const VIEWS = { overview: viewBrief, kpi: viewBrief, sales: viewSales, profit: viewProfit, customers: viewCustomers, promos: viewPromos, listings: viewListings, ads: viewAds, quality: viewQuality, inventory: viewInventory };
 function render() {
   renderSidebar();
-  const y = scrollY; $('#view').innerHTML = VIEWS[S.tab](); if (render.keep) scrollTo(0, y); render.keep = false; loadMedia();
+  const y = scrollY; $('#view').innerHTML = VIEWS[S.tab](); try { applySlides(); } catch (e) {} if (render.keep) scrollTo(0, y); render.keep = false; loadMedia();
 }
 // customer photos: data/media/<name>.enc.json, AES-GCM with the data key, decrypted in the browser only
 const MEDIA = new Map();
@@ -2248,7 +2339,7 @@ $('#view').addEventListener('click', e => {
   const pc = e.target.closest('[data-pcm]'); if (pc) { S.pcm = pc.dataset.pcm; rerender(); return; }
   const cp = e.target.closest('[data-copy]'); if (cp) { const t = cp.parentElement.querySelector('textarea'); try { navigator.clipboard.writeText(t.value); cp.textContent = 'Copied'; } catch (er) { t.select(); } return; }
   const go = e.target.closest('[data-goto]'); if (go) { setTab(go.dataset.goto); return; }
-  const b = e.target.closest('[data-act]'); if (b) { if (b.dataset.act === 'kpiAll') S.kpiAll = !S.kpiAll; if (b.dataset.act === 'present') { S.present = !S.present; document.body.classList.toggle('present', S.present); } if (b.dataset.act === 'copyBrief') { const tx = briefText(); (navigator.clipboard ? navigator.clipboard.writeText(tx) : Promise.reject()).then(() => { b.textContent = L('Copied ✓', 'Đã copy ✓'); }).catch(() => prompt('Copy', tx)); return; } if (b.dataset.act === 'hideZero') S.hideZero = !S.hideZero; if (b.dataset.act === 'stAll') S.stAll = !S.stAll; rerender(); return; }
+  const b = e.target.closest('[data-act]'); if (b) { if (b.dataset.act === 'kpiAll') S.kpiAll = !S.kpiAll; if (b.dataset.act === 'present') { S.present = !S.present; S.slide = 0; if (S.present && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {}); else if (!S.present && document.fullscreenElement) document.exitFullscreen().catch(() => {}); } if (b.dataset.act === 'copyBrief') { const tx = briefText(); (navigator.clipboard ? navigator.clipboard.writeText(tx) : Promise.reject()).then(() => { b.textContent = L('Copied ✓', 'Đã copy ✓'); }).catch(() => prompt('Copy', tx)); return; } if (b.dataset.act === 'hideZero') S.hideZero = !S.hideZero; if (b.dataset.act === 'stAll') S.stAll = !S.stAll; rerender(); return; }
   const c = e.target.closest('[data-unchip]'); if (c) { const k = c.dataset.unchip; if (k === 'platform') S.platform = 'all'; else if (k === 'tt') S.incTT = false; else S.f[k].delete(c.dataset.v); rerender(); }
 });
 const openFilters = on => { document.body.classList.toggle('filters-open', on); $('#filterBtn').setAttribute('aria-expanded', on); };
@@ -2262,6 +2353,8 @@ document.addEventListener('touchstart', e => { const el = e.target.closest && e.
 addEventListener('scroll', () => { tip.hidden = true; }, { passive: true });
 let rzT, lastW = innerWidth; addEventListener('resize', () => { clearTimeout(rzT); rzT = setTimeout(() => { if (D && Math.abs(innerWidth - lastW) > 30) { lastW = innerWidth; rerender(); } }, 200); });
 $('#themeBtn').onclick = () => { const cur = document.documentElement.dataset.theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'); const nx = cur === 'dark' ? 'light' : 'dark'; document.documentElement.dataset.theme = nx; store.set('lg-theme', nx, true); if (D) rerender(); };
+document.addEventListener('click', e => { const b = e.target.closest('#slideNav [data-slide]'); if (!b) return; if (b.dataset.slide === 'x') { S.present = false; if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); render(); } else { S.slide = (S.slide || 0) + +b.dataset.slide; applySlides(); scrollTo(0, 0); } });
+document.addEventListener('keydown', e => { if (!S.present || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return; if (['ArrowRight', 'PageDown', ' '].includes(e.key)) { e.preventDefault(); S.slide = (S.slide || 0) + 1; applySlides(); } else if (['ArrowLeft', 'PageUp'].includes(e.key)) { e.preventDefault(); S.slide = (S.slide || 0) - 1; applySlides(); } else if (e.key === 'Escape') { S.present = false; render(); } });
 $('#logoutBtn').onclick = () => { store.del('lg-dk'); location.hash = ''; location.reload(); };
 const th0 = store.get('lg-theme'); if (th0) document.documentElement.dataset.theme = th0;
 
