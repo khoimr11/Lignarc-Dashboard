@@ -2378,7 +2378,7 @@ function fifoClock() {
       const inQ = sum((po.items || []).filter(it => it[0] === part), it => +it[1] || 0) || left; rows.push({ part, inQ, out: Math.max(0, inQ - left), left, value: left * cogs, since, sd, s7, s30, vL, v7, v30, d7, d30, dL, clr, rest, st }); }
     const n = rows.length, atEnd = sum(rows, r => r.rest), valEnd = sum(rows, r => r.rest * (r.value / r.left)), value = sum(rows, r => r.value), pctUsed = Math.min(1, Math.max(0, fi.used / 90)), s = fi.left <= 14 ? 'crit' : fi.left <= 45 ? 'warn' : 'good';
     const dd = v => v == null ? '<span class="sub">—</span>' : v > 365 ? '>365' : n0(v);
-    const ST = { ok: [L('On time', 'Kịp hạn'), 'good'], late: [L('Late <30d', 'Trễ <30 ngày'), 'warn'], stuck: [L('Stuck', 'Tồn lâu'), 'crit'], none: [L('No sales', 'Không bán'), 'crit'] };
+    const ST = { ok: [L('On time', 'Kịp hạn'), 'good'], late: [L('Late <30d', 'Trễ <30 ngày'), 'warn'], stuck: [L('Stuck', 'Tồn lâu'), 'crit'], none: [L('Needs promo to clear', 'Cần KM xả tồn'), 'crit'] };
     const tbl = table('fifo-' + po.id, [
       { k: 'part', l: 'SKU', f: v => `<b title="${esc((M.P[v] || {}).name || '')}">${esc(v)}</b>` },
       { k: 'inQ', l: 'In', num: true }, { k: 'out', l: 'Out', num: true }, { k: 'left', l: 'Left', num: true }, { k: 'sd', l: 'Days sellable', num: true },
