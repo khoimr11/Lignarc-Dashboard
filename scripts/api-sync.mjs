@@ -314,7 +314,7 @@ async function amazonAds(days, create) {
     P.adsBackfilled = 1;
   }
   const rep = [], t0 = Date.now();
-  while (P.adsQ.length && Date.now() - t0 < 4.5 * 60e3) {
+  while (P.adsQ.length && Date.now() - t0 < 90e3) {
     for (const q of P.adsQ.slice()) {
       let st; try { st = await http(base + '/reporting/reports/' + q.id, { headers: HS }); } catch (e2) { log('ads poll', q.k, e2.message.slice(0, 120)); continue; }
       if (st.status === 'FAILED') { log('ads report failed', q.k, st.failureReason || ''); P.adsQ = P.adsQ.filter(x => x !== q); continue; }
@@ -375,7 +375,11 @@ async function aes(dk) { return C.subtle.importKey('raw', dk, 'AES-GCM', false, 
   if (has('WF_CLIENT_ID', 'WF_CLIENT_SECRET')) { E.WF_SKIP = [T.hourly ? '' : 'inb', T.six ? '' : 'ads,adsSku,adsRank'].filter(Boolean).join(','); jobs.push(['wayfair', wayfair]); }
   if (!jobs.length) { log('No API secrets configured — nothing to do.'); return; }
   const payloads = [], errors = {};
-  for (const [name, fn] of jobs) { try { const p = await fn(); if (p && p.pending) { log(name, 'report pending (' + p.status + ') — picked up next run'); continue; } log(name, 'ok', PROBE ? JSON.stringify(p).slice(0, 4000) : ''); if (!PROBE) payloads.push(p); } catch (e) { errors[name] = e.message.slice(0, 300); log(name, 'FAILED', e.message); } }
+  // All sources run in parallel (different APIs / endpoints, so no shared rate limit); payloads keep the job order for the merge.
+  const t0 = Date.now();
+  const res = await Promise.all(jobs.map(async ([name, fn]) => { const ts = Date.now(); try { const p = await fn(); log(name, p && p.pending ? 'report pending (' + p.status + ') — picked up next run' : 'ok', ((Date.now() - ts) / 1000).toFixed(1) + 's', PROBE ? JSON.stringify(p).slice(0, 4000) : ''); return p && p.pending ? null : p; } catch (e) { errors[name] = e.message.slice(0, 300); log(name, 'FAILED', ((Date.now() - ts) / 1000).toFixed(1) + 's', e.message); return null; } }));
+  for (const p of res) if (p && !PROBE) payloads.push(p);
+  log('all sources', ((Date.now() - t0) / 1000).toFixed(1) + 's');
   if (PROBE || !payloads.length) { if (Object.keys(errors).length && !payloads.length && !PROBE) process.exitCode = 1; return; }
   if (!E.LG_DK) throw new Error('LG_DK secret missing');
   const dk = ub(E.LG_DK), file = JSON.parse(fs.readFileSync(FILE, 'utf8'));

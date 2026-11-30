@@ -21,6 +21,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
+      - name: Mark start
+        run: echo "RUN_START=$(date +%s)" >> $GITHUB_ENV
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 20 }
@@ -47,11 +49,17 @@ jobs:
           if git diff --cached --quiet -- data/lignarc.enc.json; then MSG="sync state"; else MSG="data: API sync"; fi
           git commit -m "$MSG $(TZ=Asia/Ho_Chi_Minh date '+%Y-%m-%d %H:%M') GMT+7"
           git pull --rebase -q && git push
-      - name: Re-run while Amazon Ads reports are queued
-        # GitHub's 15-minute schedule often fires only every few hours; Amazon reports take 15-60 min.
-        if: ${{ !inputs.probe }}
+      - name: Schedule the next run
+        # GitHub's own */15 schedule fires only every 4–9 hours, so each run books the next one itself (~10 min cycle,
+        # ~6 min while Amazon Ads reports are queued). The cron above stays as a safety net that restarts the chain.
+        # Only one chain: skip if another run of this workflow is already queued or running.
+        if: ${{ always() && !inputs.probe }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          N=$(node -e "const s=require('./data/sync-state.json');process.stdout.write(String((s.adsQ||[]).length))")
-          if [ "$N" != "0" ]; then echo "$N Amazon Ads reports still queued - re-running in 8 min"; sleep 480; gh workflow run api-sync.yml --ref main; fi
+          N=$(node -e "try{const s=require('./data/sync-state.json');process.stdout.write(String((s.adsQ||[]).length))}catch(e){process.stdout.write('0')}")
+          CYCLE=600; [ "$N" != "0" ] && CYCLE=360
+          WAIT=$(( CYCLE - ($(date +%s) - RUN_START) )); [ $WAIT -lt 30 ] && WAIT=30
+          echo "next run in ${WAIT}s (Amazon Ads reports queued: $N)"; sleep $WAIT
+          OTHERS=$(gh run list --workflow api-sync.yml --limit 20 --json databaseId,status -q "[.[] | select(.databaseId != ${{ github.run_id }}) | select(.status==\"queued\" or .status==\"in_progress\" or .status==\"waiting\" or .status==\"pending\" or .status==\"requested\")] | length")
+          if [ "${OTHERS:-0}" = "0" ]; then gh workflow run api-sync.yml --ref main && echo "next run booked"; else echo "another run is already queued ($OTHERS) - not booking"; fi

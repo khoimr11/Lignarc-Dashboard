@@ -4,7 +4,7 @@ on:
     paths: ['.github/probe-trigger']
 permissions:
   contents: write
-concurrency: { group: data-sync, cancel-in-progress: false }
+concurrency: { group: probe, cancel-in-progress: false }
 jobs:
   probe:
     runs-on: ubuntu-latest
