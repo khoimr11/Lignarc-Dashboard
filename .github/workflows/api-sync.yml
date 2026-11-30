@@ -42,10 +42,13 @@ jobs:
         if: ${{ !inputs.probe }}
         run: |
           git add -N data/sync-state.json 2>/dev/null || true
+          # month-end snapshot: the first run after a month ends (LA time) keeps a frozen copy of that month's data
+          PREV=$(TZ=America/Los_Angeles date -d "$(TZ=America/Los_Angeles date +%Y-%m-01) -1 day" +%Y-%m)
+          if [ ! -f "data/snap/$PREV.enc.json" ] && [ "$PREV" \> "2026-10" ]; then mkdir -p data/snap && cp data/lignarc.enc.json "data/snap/$PREV.enc.json" && git add -N "data/snap/$PREV.enc.json"; fi
           if git diff --quiet data/; then echo "no changes"; exit 0; fi
           git config user.name "lignarc-sync"
           git config user.email "lignarc-sync@users.noreply.github.com"
-          git add data/lignarc.enc.json data/sync-state.json
+          git add data/lignarc.enc.json data/sync-state.json data/snap 2>/dev/null || git add data/lignarc.enc.json data/sync-state.json
           if git diff --cached --quiet -- data/lignarc.enc.json; then MSG="sync state"; else MSG="data: API sync"; fi
           git commit -m "$MSG $(TZ=Asia/Ho_Chi_Minh date '+%Y-%m-%d %H:%M') GMT+7"
           git pull --rebase -q && git push

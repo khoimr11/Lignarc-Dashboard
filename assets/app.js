@@ -1868,7 +1868,9 @@ function kpiMonth(ym) {
   let rr = null;
   if (state === 'live') { const w = 14, f14 = addDays(M.today, -(w - 1)), r = period(f14, M.today).a, rem = dIn - dNow;
     rr = { days: w, nmv: r.net / w, rev: r.rev / w, units: r.units / w, profit: r.profit / w, rem };
-    rr.fNmv = a.net + rr.nmv * rem; rr.fRev = a.rev + rr.rev * rem; rr.fUnits = a.units + rr.units * rem; rr.fProfit = a.profit + rr.profit * rem; }
+    rr.fNmv = a.net + rr.nmv * rem; rr.fRev = a.rev + rr.rev * rem; rr.fUnits = a.units + rr.units * rem; rr.fProfit = a.profit + rr.profit * rem;
+    { const r7 = period(addDays(M.today, -6), M.today).a, r28 = period(addDays(M.today, -27), M.today).a, rv = [r7.rev / 7, rr.rev, r28.rev / 28], nv = [r7.net / 7, rr.nmv, r28.net / 28];
+      rr.loRev = a.rev + Math.min(...rv) * rem; rr.hiRev = a.rev + Math.max(...rv) * rem; rr.loNmv = a.net + Math.min(...nv) * rem; rr.hiNmv = a.net + Math.max(...nv) * rem; } }
   const daily = new Map(); if (p) for (const x of p.ps) daily.set(x.date, (daily.get(x.date) || 0) + x.net);
   return { ym, i, dIn, dNow, first, last, state, a, plan, rr, daily };
 }
@@ -1972,7 +1974,8 @@ const dV = s => { const [y, m, d] = s.split('-'); return VI() ? `${+d}/${+m}` : 
 const mV = ym => { const [y, m] = ym.split('-'); return VI() ? `T${+m}/${y.slice(2)}` : mLabel(ym); };
 const pp = v => (v >= 0 ? '+' : '−') + Math.abs(v * 100).toFixed(1) + ' pp';
 
-function briefRange() {
+function briefRange() { const r = briefRange0(); if (S.bcmp === 'yoy') { const y1 = d => (+d.slice(0, 4) - 1) + d.slice(4); r.pf = y1(r.f); r.pt = y1(r.t); r.cmp = L('same period last year', 'cùng kỳ năm trước'); } return r; }
+function briefRange0() {
   const t0 = M.today, y = addDays(t0, -1), mode = S.bp || 'month', cur = t0.slice(0, 7);
   if (mode === 'day') return { mode, f: y, t: y, pf: addDays(y, -7), pt: addDays(y, -7), ym: y.slice(0, 7), label: dV(y), cmp: L('same weekday last week', 'cùng thứ tuần trước') };
   if (mode === 'week') return { mode, f: addDays(y, -6), t: y, pf: addDays(y, -13), pt: addDays(y, -7), ym: y.slice(0, 7), label: `${dV(addDays(y, -6))} – ${dV(y)}`, cmp: L('previous 7 days', '7 ngày liền trước') };
@@ -2145,12 +2148,12 @@ function viewBrief() {
   ];
   // ---- next steps (prioritised)
   const steps = [];
-  if (rc.amt > 0) steps.push(['P1', L(`File ${rc.n} dispute tickets (${usd(rc.amt)})`, `Gửi ${rc.n} ticket khiếu nại (${usd(rc.amt)})`), L('texts ready in Incidents', 'nội dung có sẵn ở tab Sự cố'), 'quality']);
-  for (const r of keyLow) steps.push(['P1', L(`Replenish ${r.part}`, `Bổ sung hàng ${r.part}`), L(`${n0(r.cover)} days of cover left`, `chỉ còn ${n0(r.cover)} ngày bán`), 'inventory']);
-  for (const r of evRows.filter(x => x.st === 'next').slice(0, 2)) if (!promosOn(r.e).length) steps.push(['P2', L(`Apply promotion for ${r.e.name}`, `Đăng ký khuyến mãi cho ${r.e.name}`), L(`by ${dV(addDays(r.e.start, -14))} (event ${dV(r.e.start)})`, `trước ${dV(addDays(r.e.start, -14))} (event ${dV(r.e.start)})`), 'promos']);
-  for (const r of (byCls.get('drain') || []).slice(0, 2)) steps.push(['P2', L(`Fix ${r.part} economics`, `Xử lý lãi lỗ ${r.part}`), L(`${usd(-r.after)} loss/30d — review price, discount, bids`, `lỗ ${usd(-r.after)}/30 ngày — xem lại giá, giảm giá, bid`), 'ads']);
-  for (const r of (byCls.get('rising') || []).slice(0, 2)) steps.push(['P2', L(`Scale ${r.part}`, `Đẩy mạnh ${r.part}`), L('raise ads budget 20–30% and secure stock', 'tăng ngân sách ads 20–30% và đảm bảo tồn kho'), 'ads']);
-  if (fi && fi[1].left <= 45 && sleepers.length) steps.push(['P3', L(`Clear ${sleepers.length} sleepers before day 90`, `Xả ${sleepers.length} SKU chậm bán trước ngày 90`), L(`${sleepers.slice(0, 5).map(r => r.part).join(', ')}${sleepers.length > 5 ? '…' : ''}`, `${sleepers.slice(0, 5).map(r => r.part).join(', ')}${sleepers.length > 5 ? '…' : ''}`), 'promos']);
+  if (rc.amt > 0) steps.push(['P1', L(`File ${rc.n} dispute tickets (${usd(rc.amt)})`, `Gửi ${rc.n} ticket khiếu nại (${usd(rc.amt)})`), L('texts ready in Incidents', 'nội dung có sẵn ở tab Sự cố'), 'quality', L('Incidents tab → open each case → Copy ticket text → Partner Home › Support › New case (Deductions) → paste, attach the evidence listed → follow up after 5 business days.', 'Tab Sự cố → mở từng case → Copy nội dung ticket → Partner Home › Support › New case (Deductions) → dán, đính kèm bằng chứng đã liệt kê → theo dõi lại sau 5 ngày làm việc.')]);
+  for (const r of keyLow) steps.push(['P1', L(`Replenish ${r.part}`, `Bổ sung hàng ${r.part}`), L(`${n0(r.cover)} days of cover left`, `chỉ còn ${n0(r.cover)} ngày bán`), 'inventory', L('Check the Reorder plan below for order-by date and quantity → confirm with the factory → book the shipment to CastleGate; meanwhile cap ads on this SKU so it does not go OOS before stock lands.', 'Xem Kế hoạch nhập hàng bên dưới để biết ngày đặt và số lượng → xác nhận với nhà máy → book lô hàng về CastleGate; trong lúc chờ, giảm ads SKU này để không OOS trước khi hàng về.')]);
+  for (const r of evRows.filter(x => x.st === 'next').slice(0, 2)) if (!promosOn(r.e).length) steps.push(['P2', L(`Apply promotion for ${r.e.name}`, `Đăng ký khuyến mãi cho ${r.e.name}`), L(`by ${dV(addDays(r.e.start, -14))} (event ${dV(r.e.start)})`, `trước ${dV(addDays(r.e.start, -14))} (event ${dV(r.e.start)})`), 'promos', L('Wayfair: Partner Home › Promotions › eligible events → submit SKUs at the safe discount (Promotions tab › Discount ladder). Amazon: Seller Central › Advertising › Coupons / Prime Exclusive Discounts. Check stock cover first.', 'Wayfair: Partner Home › Promotions › event đủ điều kiện → đăng ký SKU ở mức giảm an toàn (tab Khuyến mãi › Discount ladder). Amazon: Seller Central › Advertising › Coupons / Prime Exclusive Discounts. Kiểm tra tồn kho trước.')]);
+  for (const r of (byCls.get('drain') || []).slice(0, 2)) steps.push(['P2', L(`Fix ${r.part} economics`, `Xử lý lãi lỗ ${r.part}`), L(`${usd(-r.after)} loss/30d — review price, discount, bids`, `lỗ ${usd(-r.after)}/30 ngày — xem lại giá, giảm giá, bid`), 'ads', L('1) Ads tab: pause keywords/targets with spend and no order, cap bids at the max profitable CPC. 2) Promotions tab › Discount ladder: keep discount above break-even. 3) Re-check in 14 days; if still negative, stop ads on this SKU.', '1) Tab Quảng cáo: dừng keyword/target có chi tiêu mà không ra đơn, hạ bid về max profitable CPC. 2) Tab Khuyến mãi › Discount ladder: giữ mức giảm trên break-even. 3) Kiểm tra lại sau 14 ngày; nếu vẫn âm thì dừng ads SKU này.')]);
+  for (const r of (byCls.get('rising') || []).slice(0, 2)) steps.push(['P2', L(`Scale ${r.part}`, `Đẩy mạnh ${r.part}`), L('raise ads budget 20–30% and secure stock', 'tăng ngân sách ads 20–30% và đảm bảo tồn kho'), 'ads', L('Raise the daily budget of its converting campaigns by 20–30% (not bids), add its best search terms as Exact keywords, confirm days of cover > 45 in the Reorder plan, review after 7 days.', 'Tăng ngân sách ngày (không tăng bid) 20–30% cho campaign đang ra đơn, thêm search term tốt nhất làm keyword Exact, đảm bảo days of cover > 45 trong Kế hoạch nhập hàng, đánh giá lại sau 7 ngày.')]);
+  if (fi && fi[1].left <= 45 && sleepers.length) steps.push(['P3', L(`Clear ${sleepers.length} sleepers before day 90`, `Xả ${sleepers.length} SKU chậm bán trước ngày 90`), L(`${sleepers.slice(0, 5).map(r => r.part).join(', ')}${sleepers.length > 5 ? '…' : ''}`, `${sleepers.slice(0, 5).map(r => r.part).join(', ')}${sleepers.length > 5 ? '…' : ''}`), 'promos', L('Check content first (images, price vs competitors, reviews) on Listings; then a short Wayfair event or clearance at the safe discount; no reorder for these SKUs. Use the FIFO free-storage card to see what is left on day 90.', 'Kiểm tra content trước (ảnh, giá so với đối thủ, review) ở tab Listing; sau đó đăng ký event ngắn trên Wayfair hoặc clearance ở mức giảm an toàn; không nhập thêm các SKU này. Xem thẻ Lưu kho miễn phí (FIFO) để biết còn bao nhiêu vào ngày 90.')]);
   // ---- cost structure
   const wSteps = [{ label: 'Revenue', v: a.rev, kind: 'total' }, { label: 'Promotion', v: a.promo }, { label: 'Platform fees', v: a.platform }, { label: 'COGS', v: a.cogs }, { label: 'Tried & True', v: a.ttCost }, { label: 'Returns & incidents', v: a.returns + a.incidents }, { label: 'Ad spend', v: a.ads }, { label: 'Profit', v: a.profit, kind: 'total' }].filter(s => s.kind || s.v).map(s => ({ ...s, share: a.rev ? s.v / a.rev : null }));
   const r_ = (k, l) => ({ l, v: a.rev ? (k === 'ret' ? a.returns + a.incidents : k === 'platform' ? a.platform : a[k]) / a.rev : null, p: pl(k) != null && pl('rev') ? (k === 'platform' ? (pl('platform') + pl('wh') + pl('dda')) : pl(k)) / pl('rev') : null });
@@ -2164,13 +2167,17 @@ function viewBrief() {
   const evHtml = evRows.length ? `<div class="evs">${evRows.map(r => `<div class="ev ${r.st}"><div class="d"><b>${dV(r.e.start)}</b><span>${dV(r.e.end)}</span></div><div class="b"><div><span class="badge ${r.e.ch}">${r.e.ch === 'all' ? 'All' : chName(r.e.ch)}</span><b data-notr>${esc(r.e.name)}</b>${r.e.confirmed ? '' : `<span class="est">${L('estimate', 'dự kiến')}</span>`}<span class="stt">${r.st === 'past' ? L('done', 'đã qua') : r.st === 'live' ? L('live', 'đang chạy') : L('upcoming', 'sắp tới')}</span></div>${NT('p', r.res)}${r.act ? NT('p', r.act, 'act') : ''}</div></div>`).join('')}</div>` : `<div class="empty">${L('No platform events in this window', 'Không có event trong khoảng này')}</div>`;
   return `${pageHead(L('Executive Brief', 'Báo cáo điều hành'), `${R0.mode === 'day' ? dLong(f) : `${R0.label} · ${dLong(f)} – ${dLong(t)}`} · ${L('vs', 'so với')} ${R0.cmp} · ${L('US Pacific (LA) days', 'theo ngày giờ LA (PT)')}`)}
   <section class="card glass brief-top">
-    <div class="bt-row">${modeBtns}${monSel}<div class="sp"></div><button class="view-toggle" data-act="copyBrief">${L('Copy summary', 'Copy tóm tắt')}</button><button class="view-toggle" data-act="present" aria-pressed="${!!S.present}">${S.present ? L('Exit present', 'Thoát trình chiếu') : L('Present', 'Trình chiếu')}</button></div>
-  </section>
+    <div class="bt-row">${modeBtns}${monSel}<div class="sp"></div><select class="kpi-sel" data-bcmp aria-label="Compare"><option value="prev"${S.bcmp !== 'yoy' ? ' selected' : ''}>${L('vs previous period', 'so với kỳ trước')}</option><option value="yoy"${S.bcmp === 'yoy' ? ' selected' : ''}>${L('vs last year', 'so với năm trước')}</option></select><button class="view-toggle" data-act="pdf">PDF</button><button class="view-toggle" data-act="copyBrief">${L('Copy summary', 'Copy tóm tắt')}</button><button class="view-toggle" data-act="present" aria-pressed="${!!S.present}">${S.present ? L('Exit present', 'Thoát trình chiếu') : L('Present', 'Trình chiếu')}</button></div>
+  ${R0.mode === 'month' ? snapLine(ym, a) : ''}</section>
   ${briefHero(a, b, R0, km, P, ser)}
   ${tiles}
   <div class="grid g-2 sigs">
     ${card(L('Highlights', 'Điểm sáng'), '', `<div class="siglist">${sigList(hi.slice(0, 4), 'good')}</div>`)}
     ${card(L('Watch-outs', 'Điểm cần xử lý'), '', `<div class="siglist">${sigList(lo.slice(0, 5), 'bad')}</div>`)}
+  </div>
+  <div class="grid g-2">
+    ${card(L('Anomaly watch', 'Cảnh báo bất thường'), L('Automatic checks on the last 14 days', 'Tự động kiểm tra 14 ngày gần nhất'), anomalies(sm))}
+    ${card(L('Data confidence', 'Độ tin cậy dữ liệu'), L('What is exact, what is estimated, how fresh', 'Số nào chính xác, số nào ước tính, mới đến đâu'), dataTrust(f, t))}
   </div>
   ${kp ? `<div class="grid g-21">
     ${card(L('NMV plan vs actual · by month', 'NMV plan vs thực tế · theo tháng'), L('Light = plan · solid = actual · outline = month-end forecast · line = profit (right axis) · click a month', 'Nhạt = plan · đậm = thực tế · viền = dự phóng cuối tháng · đường = Profit (trục phải) · bấm vào tháng để xem'), kp.monthChart, { cls: 'big-chart', actions: `<button class="view-toggle" data-act="kpiAll" aria-pressed="${!!S.kpiAll}">${S.kpiAll ? L('To date', 'Đến nay') : L('Full plan', 'Cả kế hoạch')}</button>` })}
@@ -2185,10 +2192,20 @@ function viewBrief() {
     ${km && km.state !== 'future' ? card(L(`${mV(ym)} day by day`, `${mV(ym)} theo từng ngày`), L('NMV heat calendar', 'Lịch nhiệt NMV'), heatCal(km)) : ''}
   </div>
   ${both ? platformContrib() : ''}
+  ${card(L('What-if simulator', 'Mô phỏng “nếu… thì…”'), L('Move the levers to see Revenue, NMV and Profit change · assumptions under the sliders', 'Kéo các đòn bẩy để xem Revenue, NMV và Profit thay đổi · giả định ghi dưới thanh trượt'), simCard(a, km, R0))}
   ${card(L('SKU portfolio', 'Phân loại SKU'), L('Last 30 days · bubble = NMV · x = units · y = margin after ads · hover a class for its rule and action', '30 ngày gần nhất · bong bóng = NMV · trục x = units · trục y = margin sau ads · rê chuột vào nhóm để xem tiêu chí & hành động'), `<div class="cchips">${clsChips}</div>${skuBubble(sm)}${skuTbl}`)}
+  ${card(L('SKU × channel P&L', 'Lãi lỗ SKU × kênh'), L(`${dLong(f)} – ${dLong(t)} · contribution after fees, COGS, returns and ads`, `${dLong(f)} – ${dLong(t)} · contribution sau phí, COGS, hoàn hàng và ads`), skuChannel(f, t))}
+  <div class="grid g-2">
+    ${card(L('Free storage clock (FIFO)', 'Thời gian lưu kho miễn phí (FIFO)'), L('90 free days per shipment; oldest shipment sells first', 'Mỗi lô được miễn phí 90 ngày; lô nhập trước bán trước'), fifoClock())}
+    ${card(L('Reorder plan', 'Kế hoạch nhập hàng'), L('When to order and how much, per SKU', 'Khi nào đặt và đặt bao nhiêu cho từng SKU'), reorderPlan(sm))}
+  </div>
+  <div class="grid g-2">
+    ${card(L('Cash view', 'Dòng tiền'), L('Booked vs paid by the platforms', 'Ghi nhận so với tiền sàn đã trả'), cashView(f, t))}
+    ${card(L('Meeting notes', 'Ghi chú cuộc họp'), L('BOD decisions for this period', 'Quyết định của BOD cho kỳ này'), notesCard(R0))}
+  </div>
   <div class="grid g-2">
     ${card(L('Issue radar', 'Radar vấn đề'), L('One line per area · click to open the tab', 'Mỗi mảng một dòng · bấm để mở tab'), `<div class="radar">${radar.map(r => `<div class="rd ${r.s}" data-goto="${r.go}"><span class="k" data-notr>${esc(r.k)}</span><b data-notr>${r.v}</b>${NT('span', r.n, 'n')}</div>`).join('')}</div>`)}
-    ${card(L('Next steps', 'Việc cần làm'), L('Prioritised from the data above', 'Ưu tiên theo dữ liệu bên trên'), steps.length ? `<ol class="steps">${steps.slice(0, 6).map(([p, x, d, go]) => `<li data-goto="${go}"><span class="pri ${p}">${p}</span>${NT('div', `<b>${x}</b><span>${d}</span>`)}</li>`).join('')}</ol>` : '<div class="empty">—</div>')}
+    ${card(L('Next steps', 'Việc cần làm'), L('Prioritised from the data above', 'Ưu tiên theo dữ liệu bên trên'), steps.length ? `<ol class="steps">${steps.slice(0, 7).map(([p, x, d, go, how]) => `<li><span class="pri ${p}">${p}</span>${NT('div', `<b>${x}</b><span>${d}</span>${how ? `<details><summary>${L('How to do it', 'Cách triển khai')}</summary><p>${how}</p></details>` : ''}<a class="go" data-goto="${go}">${L('Open tab →', 'Mở tab →')}</a>`)}</li>`).join('')}</ol>` : '<div class="empty">—</div>')}
   </div>
   ${card(L('Platform calendar', 'Lịch sự kiện của sàn'), L('Last 30 days and next 60 days · result, stock readiness and what to do', '30 ngày qua và 60 ngày tới · kết quả, mức sẵn sàng tồn kho và việc cần làm'), evHtml)}
   ${kp ? `<details class="card glass fold"><summary><h3>${L(`${mV(ym)} · plan vs actual, every line`, `${mV(ym)} · plan vs thực tế từng dòng`)}</h3></summary>${kp.tbl}</details>` : ''}
@@ -2262,7 +2279,7 @@ function briefHero(a, b, R0, km, P, ser) {
     <div class="bh-main">
       <div class="bh-k">Revenue · ${esc(R0.label)}</div>
       <div class="bh-v"><span data-count="${Math.round(a.rev)}">${usd(a.rev)}</span><small>/ ${usd(goal)}</small></div>
-      ${NT('div', `${vs ? `<span class="pill ${vs[0]}">${vs[1]}</span>` : ''}${chg != null ? `<span class="chip ${chg >= 0 ? 'up' : 'down'}">${chg >= 0 ? '▲' : '▼'} ${pct(Math.abs(chg))} ${L('vs', 'so với')} ${R0.cmp}</span>` : ''}${fc != null ? `<span class="chip">${L('Forecast', 'Dự phóng')} <b>${usd(fc)}</b> · ${pct(fc / goal)}</span>` : ''}${live && km.rr && km.rr.rem ? `<span class="chip">${L('Need', 'Cần')} <b>${usd(Math.max(0, (goal - a.rev) / km.rr.rem))}</b>/${L('day', 'ngày')}</span>` : ''}`, 'bh-chips')}
+      ${NT('div', `${vs ? `<span class="pill ${vs[0]}">${vs[1]}</span>` : ''}${chg != null ? `<span class="chip ${chg >= 0 ? 'up' : 'down'}">${chg >= 0 ? '▲' : '▼'} ${pct(Math.abs(chg))} ${L('vs', 'so với')} ${R0.cmp}</span>` : ''}${fc != null ? `<span class="chip" title="${L('Low / high = slowest / fastest of the 7-, 14- and 28-day run-rates', 'Thấp / cao = chậm nhất / nhanh nhất trong run-rate 7, 14 và 28 ngày')}">${L('Forecast', 'Dự phóng')} <b>${usd(fc)}</b> · ${pct(fc / goal)}${km.rr.rem ? ` <small>(${usdK(km.rr.loRev)}–${usdK(km.rr.hiRev)})</small>` : ''}</span>` : ''}${live && km.rr && km.rr.rem ? `<span class="chip">${L('Need', 'Cần')} <b>${usd(Math.max(0, (goal - a.rev) / km.rr.rem))}</b>/${L('day', 'ngày')}</span>` : ''}`, 'bh-chips')}
       <div class="bh-stats">${[['Orders', n0(a.orders)], ['AOV', usd(a.aov)], [L('Revenue / day', 'Revenue / ngày'), usd(a.rev / Math.max(1, inR.length))], [L('Best day', 'Ngày cao nhất'), `${usdK(ser.rev[bi] || 0)} · ${dV(ser.days[bi])}`], ['Profit', usd(a.profit)]].map(([k, v]) => `<div><span data-notr>${k}</span><b class="${k === 'Profit' && a.profit < 0 ? 'neg' : ''}">${v}</b></div>`).join('')}</div>
     </div>
     <div class="bh-spark">${spark(ser.rev, C[0])}<span data-notr>${L('Revenue per day', 'Revenue theo ngày')} · ${dV(ser.days[0])} – ${dV(ser.days[ser.days.length - 1])}</span></div>
@@ -2285,6 +2302,150 @@ function animateIn() {
     const step = now => { const p = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - p, 3); el.textContent = usd(to * e); if (p < 1) requestAnimationFrame(step); }; requestAnimationFrame(step); });
 }
 
+
+// ===== Brief v3: trust, cash, snapshots, what-if, FIFO free storage, reorder plan, SKU × channel, anomalies, notes, palette =====
+const store2 = { get: (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } }, set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} } };
+// 1 · data confidence: what is exact, what is estimated, how fresh each source is
+function dataTrust(f, t) {
+  const m = D.meta || {}, now = Date.now() / 1000, age = s => s ? (now - s < 3600 ? Math.round((now - s) / 60) + ' min' : Math.round((now - s) / 3600) + ' h') : '—';
+  const lag = diffDays(t, M.today) < 14, est = sum(M.pieces.filter(x => x.ok && x.date >= f && x.date <= t && x.ch === 'amz' && !x.fin), x => x.qty);
+  const sov = Object.keys((D.wf && D.wf.statusOv) || {}).length, cgEst = (D.cgFees && D.cgFees.est) ? 1 : 0;
+  const rows = [
+    ['ok', L('Orders & units', 'Đơn & units'), L(`Wayfair + Amazon APIs · ${age(m.wfAt)} / ${age(m.amzOrdersAt)} ago`, `API Wayfair + Amazon · cách đây ${age(m.wfAt)} / ${age(m.amzOrdersAt)}`)],
+    ['ok', L('Amazon fees', 'Phí Amazon'), L(`exact from Finances (${age(m.amzFinAt)} ago)${est ? ` · ${est} unit(s) not posted yet → estimated` : ''}`, `số thật từ Finances (cách đây ${age(m.amzFinAt)})${est ? ` · ${est} unit chưa ghi nhận → tạm tính` : ''}`)],
+    ['warn', L('Multichannel fulfillment', 'Phí Multichannel'), L(`estimate $${(D.assump && +D.assump.amzMcf) || 20.85}/unit until the CastleGate invoice`, `ước tính $${(D.assump && +D.assump.amzMcf) || 20.85}/unit đến khi có hóa đơn CastleGate`)],
+    [lag ? 'warn' : 'ok', L('Ad attribution', 'Ghi nhận ads'), lag ? L('last 14 days still filling in (14-day attribution) — ROAS will rise', '14 ngày gần nhất vẫn đang ghi nhận thêm (attribution 14 ngày) — ROAS sẽ tăng') : L('closed period, final', 'kỳ đã đóng, số cuối')],
+    ['warn', L('Wayfair order status', 'Trạng thái đơn Wayfair'), L(`rejected orders are not in any API · ${sov} manual override(s)`, `đơn bị từ chối không có trong API · ${sov} điều chỉnh tay`)],
+    [cgEst ? 'warn' : 'ok', L('CastleGate fees', 'Phí CastleGate'), L('per-unit rates from invoice 1695394; new invoices added weekly', 'đơn giá theo hóa đơn 1695394; hóa đơn mới cập nhật hàng tuần')],
+    ['info', L('Incidents, reviews, promotions', 'Sự cố, review, khuyến mãi'), L(`weekly from Partner Home (as of ${dV((D.incidents && D.incidents.asOf) || M.today)})`, `cập nhật hàng tuần từ Partner Home (đến ${dV((D.incidents && D.incidents.asOf) || M.today)})`)],
+  ];
+  return `<div class="trust">${rows.map(([s, k, n]) => `<div class="tr-${s}"><i></i><b>${k}</b>${NT('span', n)}</div>`).join('')}</div>`;
+}
+// 2 · cash view: what has been paid vs what the dashboard books
+function cashView(f, t) {
+  const fin = (D.amz && D.amz.fin) || [], inR = x => { const d = vnDay(x[1]); return d >= f && d <= t; };
+  const amzBooked = chanPeriod('amz', f, t).a.net, posted = sum(fin.filter(x => inR(x) && x[2] === 'Shipment'), x => x[7]), rel = sum(fin.filter(x => inR(x) && x[3] === 'RELEASED' && x[2] === 'Shipment'), x => x[7]), def = sum(fin.filter(x => inR(x) && x[3] === 'DEFERRED'), x => x[7]);
+  const W = chanPeriod('wf', f, t).a, wfDed = W.returns + W.incidents;
+  const row = (k, v, n) => `<div><span>${k}</span><b class="${v < 0 ? 'neg' : ''}">${usd(v)}</b>${n ? NT('small', n) : ''}</div>`;
+  return `<div class="cash"><h4>Amazon</h4>${row(L('NMV booked', 'NMV ghi nhận'), amzBooked)}${row(L('Net posted by Amazon', 'Amazon đã ghi nhận (sau phí)'), posted, L('after referral fee, before ads', 'sau phí giới thiệu, trước ads'))}${row(L('Released to bank', 'Đã giải ngân'), rel)}${row(L('On hold (deferred)', 'Đang tạm giữ'), def, L('~2 weeks after delivery', 'khoảng 2 tuần sau giao'))}
+    <h4>Wayfair</h4>${row(L('Wholesale booked (NMV)', 'Wholesale ghi nhận (NMV)'), W.net)}${row(L('Deducted (returns + incidents)', 'Bị trừ (hoàn + sự cố)'), -wfDed)}${row(L('Expected remittance', 'Dự kiến Wayfair trả'), W.net - W.dda - wfDed, L('NMV − DDA 4% − deductions; remittance file not in API → check Partner Home › Finance', 'NMV − DDA 4% − khoản trừ; file remittance không có API → đối chiếu Partner Home › Finance'))}</div>`;
+}
+// 3 · closed-month snapshots (data/snap/YYYY-MM.enc.json is written by the first sync after a month ends)
+const SNAP = {};
+async function loadSnap(ym) {
+  if (SNAP[ym] !== undefined || !LIVE || !LIVE.raw) return; SNAP[ym] = null;
+  try { const r = await fetch(`data/snap/${ym}.enc.json`, { cache: 'force-cache' }); if (!r.ok) { if (S.tab === 'overview') rerender(); return; } const d2 = await openWith(await r.json(), LIVE.raw);
+    const keepD = D, keepM = M, keepC = M_cash, f = ym + '-01', t = ym + '-' + String(daysIn(ym)).padStart(2, '0');
+    try { D = d2; build(); const a = period(f, t).a; SNAP[ym] = { at: d2.meta && d2.meta.at, net: a.net, rev: a.rev, units: a.units, profit: a.profit }; } finally { D = keepD; M = keepM; M_cash = keepC; }
+    if (S.tab === 'overview') rerender(); } catch (e) { SNAP[ym] = null; }
+}
+function snapLine(ym, a) {
+  if (ym >= M.today.slice(0, 7)) return ''; if (SNAP[ym] === undefined) { loadSnap(ym); return ''; }
+  const s = SNAP[ym]; if (!s) return NT('div', L(`No closing snapshot for ${mV(ym)} (snapshots start with the first month closed after 30/11/2026).`, `Chưa có ảnh chụp chốt sổ ${mV(ym)} (bắt đầu từ tháng đóng sau 30/11/2026).`), 'snapline');
+  const dn = a.net - s.net, dp = a.profit - s.profit;
+  return NT('div', L(`<b>As closed</b> (${dV(new Date(s.at * 1000).toISOString().slice(0, 10))}): NMV ${usd(s.net)} · Profit ${usd(s.profit)}. ${Math.abs(dn) + Math.abs(dp) < 1 ? 'No restatement since.' : `Restated since: NMV ${dn >= 0 ? '+' : ''}${usd(dn)}, Profit ${dp >= 0 ? '+' : ''}${usd(dp)} (late returns, fees, ad attribution).`}`, `<b>Số chốt sổ</b> (${dV(new Date(s.at * 1000).toISOString().slice(0, 10))}): NMV ${usd(s.net)} · Profit ${usd(s.profit)}. ${Math.abs(dn) + Math.abs(dp) < 1 ? 'Không thay đổi từ khi chốt.' : `Đã điều chỉnh: NMV ${dn >= 0 ? '+' : ''}${usd(dn)}, Profit ${dp >= 0 ? '+' : ''}${usd(dp)} (hoàn hàng muộn, phí, ads ghi nhận thêm).`}`), 'snapline');
+}
+// 4 · what-if simulator (base = month-end forecast for a live month, otherwise the period)
+function simBase(a, km, R0) {
+  const live = km && km.state === 'live' && R0.mode === 'month' && km.rr, k = live ? km.rr.fRev / Math.max(a.rev, 1) : 1;
+  const ad = period(R0.f, R0.t).ad, conv = a.gmv ? a.rev / a.gmv : 1, roas = ad.spend ? ad.sales * conv / ad.spend : 0;
+  return { rev: a.rev * k, net: a.net * k, promo: a.promo * k, ads: a.ads * k, profit: live ? km.rr.fProfit : a.profit, units: a.units * k, dep: a.rev ? a.promo / a.rev : 0, contribU: a.units ? (a.gp - a.returns) / a.units : 0, roas, rc: recoverable().amt, ret: (a.returns + a.incidents) * k, live: !!live };
+}
+function simCalc(b, x) {
+  const adsNew = b.ads * (1 + x.ads / 100), dAds = adsNew - b.ads, dRevAds = dAds * b.roas * (dAds > 0 ? 0.6 : 1);
+  const dDep = x.dep / 100, priceChg = -dDep / Math.max(0.05, 1 - b.dep), uDisc = -x.el * priceChg, uMult = (1 + uDisc) * (1 + x.vol / 100);
+  const rev = b.rev * uMult + dRevAds, promo = rev * Math.max(0, b.dep + dDep), net = b.net / b.rev * rev - (promo - b.promo / b.rev * rev);
+  const profit = b.profit + (b.contribU * b.units * (uMult - 1)) + (rev - b.rev * uMult) * (b.contribU * b.units / Math.max(b.rev, 1)) - b.rev * uMult * dDep - dAds + (x.rc ? b.rc : 0);
+  return { rev, net, profit, ads: adsNew, margin: rev ? profit / rev : null };
+}
+function simCard(a, km, R0) {
+  const b = simBase(a, km, R0), x = store2.get('lg-sim', { ads: 0, dep: 0, el: 1.5, vol: 0, rc: false });
+  window.__simB = b; const r = simCalc(b, x), plan = km ? km.plan('profit') : target('profit', R0.f, R0.t);
+  const sl = (k, l, min, max, step, unit) => `<label class="sim-in"><span>${l}</span><input type="range" data-sim="${k}" min="${min}" max="${max}" step="${step}" value="${x[k]}"><b data-simv="${k}">${x[k] > 0 && unit !== '×' ? '+' : ''}${x[k]}${unit}</b></label>`;
+  const out = (k, l, v, base, fm) => `<div class="sim-out"><span>${l}</span><b data-simo="${k}">${fm(v)}</b><small data-simd="${k}">${v - base >= 0 ? '+' : ''}${fm(v - base)}</small></div>`;
+  return `<div class="sim"><div class="sim-l">${sl('ads', L('Ad budget', 'Ngân sách ads'), -50, 100, 10, '%')}${sl('dep', L('Discount depth', 'Độ sâu giảm giá'), -10, 10, 1, ' pp')}${sl('vol', L('Other volume levers', 'Đòn bẩy sản lượng khác'), -30, 50, 5, '%')}${sl('el', L('Price elasticity', 'Độ co giãn theo giá'), 0.5, 3, 0.5, '×')}
+    <label class="sim-chk"><input type="checkbox" data-sim="rc"${x.rc ? ' checked' : ''}> ${L(`Recover disputable incidents (${usd(b.rc)})`, `Đòi lại sự cố khiếu nại được (${usd(b.rc)})`)}</label>
+    ${NT('p', L(`Base = ${b.live ? 'month-end forecast' : 'selected period'}. Extra ad spend earns 60% of today's ROAS (${b.roas.toFixed(1)}× on revenue); discount changes move units by elasticity × price change; each extra unit earns today's contribution per unit before ads (${usd(b.contribU)}).`, `Gốc = ${b.live ? 'dự phóng cuối tháng' : 'kỳ đang chọn'}. Ads tăng thêm chỉ đạt 60% ROAS hiện tại (${b.roas.toFixed(1)}× trên Revenue); thay đổi giảm giá làm units đổi theo độ co giãn × mức đổi giá; mỗi unit thêm mang lại contribution/unit trước ads như hiện tại (${usd(b.contribU)}).`), 'sub')}</div>
+    <div class="sim-r">${out('rev', 'Revenue', r.rev, b.rev, usd)}${out('net', 'NMV', r.net, b.net, usd)}${out('profit', 'Profit', r.profit, b.profit, usd)}${out('margin', 'Profit Margin', r.margin, b.rev ? b.profit / b.rev : 0, v => pct(v, 1))}
+      <div class="sim-plan" data-simp>${plan != null ? (r.profit >= plan ? L(`✓ Profit reaches plan (${usd(plan)})`, `✓ Profit đạt plan (${usd(plan)})`) : L(`Profit is ${usd(plan - r.profit)} short of plan`, `Profit còn thiếu ${usd(plan - r.profit)} so với plan`)) : ''}</div><button class="view-toggle" data-simreset>${L('Reset', 'Đặt lại')}</button></div></div>`;
+}
+function simUpdate() {
+  const b = window.__simB; if (!b) return; const x = {}; $$('[data-sim]').forEach(i => { x[i.dataset.sim] = i.type === 'checkbox' ? i.checked : +i.value; }); store2.set('lg-sim', x);
+  const r = simCalc(b, x), base = { rev: b.rev, net: b.net, profit: b.profit, margin: b.rev ? b.profit / b.rev : 0 }, fm = k => k === 'margin' ? v => pct(v, 1) : usd;
+  for (const k of ['ads', 'dep', 'vol', 'el']) { const e = $(`[data-simv="${k}"]`); if (e) e.textContent = (x[k] > 0 && k !== 'el' ? '+' : '') + x[k] + (k === 'ads' || k === 'vol' ? '%' : k === 'dep' ? ' pp' : '×'); }
+  for (const k of ['rev', 'net', 'profit', 'margin']) { const o = $(`[data-simo="${k}"]`), d = $(`[data-simd="${k}"]`); if (o) o.textContent = fm(k)(r[k]); if (d) { const dv = r[k] - base[k]; d.textContent = (dv >= 0 ? '+' : '') + fm(k)(dv); d.className = dv >= 0 ? 'up' : 'down'; } }
+}
+// FIFO free-storage clock: per shipment, units still in that layer, and what is left on day 90 at the current pace (oldest layer sells first)
+function fifoClock() {
+  const sold30 = {}; for (const x of M.pieces) if (x.ok && x.date > addDays(M.today, -30)) sold30[x.part] = (sold30[x.part] || 0) + x.qty;
+  const rows = []; const pos = M.pos.filter(p => p.recv).sort((a, b) => a.recv.localeCompare(b.recv));
+  for (const po of pos) { const fi = freeInfo(po); if (!fi) continue; let atEnd = 0, value = 0, valEnd = 0; const skus = [];
+    for (const [part, Ls] of Object.entries(M.layers)) { const mine = Ls.filter(l => l.po === po.id), left = sum(mine, l => l.left); if (!left) continue;
+      const older = sum(Ls.filter(l => l.po !== po.id && (M.pos.find(p => p.id === l.po) || {}).recv < po.recv), l => l.left), v = (sold30[part] || 0) / 30;
+      const willSell = Math.max(0, v * Math.max(0, fi.left) - older), rest = Math.max(0, left - willSell), cogs = mine[0].cogs;
+      atEnd += rest; value += left * cogs; valEnd += rest * cogs; skus.push({ part, left, rest: Math.round(rest), v }); }
+    rows.push({ po, fi, atEnd: Math.round(atEnd), value, valEnd, skus: skus.sort((a, b) => b.rest - a.rest) }); }
+  if (!rows.length) return `<div class="empty">${L('No received shipment yet', 'Chưa có lô hàng nhập kho')}</div>`;
+  const R = (D.assump && D.assump.cgStorage) || {};
+  return rows.map(r => { const pctUsed = Math.min(1, Math.max(0, r.fi.used / 90)), s = r.fi.left <= 14 ? 'crit' : r.fi.left <= 45 ? 'warn' : 'good';
+    return `<div class="fifo ${s}"><div class="fh"><b>${esc(r.po.id)}</b>${NT('span', L(`received ${dV(r.po.recv)} · free until <b>${dV(r.fi.end)}</b>`, `nhập kho ${dV(r.po.recv)} · miễn phí đến <b>${dV(r.fi.end)}</b>`))}<em>${r.fi.left > 0 ? L(`${r.fi.left} days left`, `còn ${r.fi.left} ngày`) : L('fees running', 'đang tính phí')}</em></div>
+      <div class="fbar"><i style="width:${pctUsed * 100}%"></i><span style="left:${pctUsed * 100}%"></span></div>
+      ${NT('p', L(`<b>${n0(r.fi.remain)}</b> of ${n0(r.fi.recvU)} units still in this layer (${usd(r.value)} at landed cost). At the 30-day pace, FIFO leaves <b>${n0(r.atEnd)} units (${usd(r.valEnd)})</b> on day 90 → storage from $${R['91-120'] ?? 0.44}/ft³/month, rising to $${R['121-180'] ?? 0.7} after day 120.`, `Lô này còn <b>${n0(r.fi.remain)}</b>/${n0(r.fi.recvU)} units (${usd(r.value)} theo landed cost). Với tốc độ bán 30 ngày, theo FIFO đến ngày 90 còn <b>${n0(r.atEnd)} units (${usd(r.valEnd)})</b> → bắt đầu tính phí $${R['91-120'] ?? 0.44}/ft³/tháng, tăng lên $${R['121-180'] ?? 0.7} sau ngày 120.`))}
+      ${r.skus.filter(x => x.rest > 0).length ? `<div class="fsku">${r.skus.filter(x => x.rest > 0).slice(0, 10).map(x => `<span data-tip="${esc(tipRows(x.part, [['In this layer', n0(x.left)], ['Sells by day 90', n0(x.left - x.rest)], ['Left on day 90', n0(x.rest)], ['Pace', nf1.format(x.v * 30) + ' / 30 d']]))}"><b>${esc(x.part)}</b> ${x.rest}</span>`).join('')}</div>` : ''}</div>`; }).join('');
+}
+// 6 · reorder planner
+function reorderPlan(sm) {
+  const lead = store2.get('lg-lead', 90), cover = store2.get('lg-cover', 60);
+  const rows = sm.rows.filter(r => r.units > 0 && r.cls !== 'sleeper').map(r => { const v = r.units / 30, out = v ? addDays(M.today, Math.floor(r.avail / v)) : null, by = out ? addDays(out, -lead) : null, qty = Math.max(0, Math.ceil(v * (lead + cover) - r.avail));
+    return { ...r, v, out, by, qty, late: by && by <= M.today }; }).sort((a, b) => (a.by || '9').localeCompare(b.by || '9'));
+  const inp = (k, v, l) => `<label class="ro-in">${l}<input type="number" data-ro="${k}" value="${v}" min="7" max="240" step="5"> ${L('days', 'ngày')}</label>`;
+  return `<div class="ro-head">${inp('lead', lead, L('Lead time (order → sellable)', 'Lead time (đặt hàng → bán được)'))}${inp('cover', cover, L('Cover after arrival', 'Đủ bán sau khi về'))}</div>
+    ${table('brief-ro', [{ k: 'part', l: 'SKU', f: (v, r) => `<b>${esc(v)}</b> <i class="cdot" style="background:${clsColor(r.cls)}" title="${esc(clsName(r.cls))}"></i>` }, { k: 'v', l: 'Sold 30d', num: true, f: v => nf1.format(v * 30) }, { k: 'avail', l: 'Available', num: true }, { k: 'out', l: 'Stock-out', f: v => v ? dV(v) : '—' }, { k: 'by', l: 'Order by', f: (v, r) => v ? `<b class="${r.late ? 'neg' : ''}">${r.late ? L('NOW', 'NGAY') : dV(v)}</b>` : '—' }, { k: 'qty', l: 'Order qty', num: true }], rows, { def: { k: 'by', d: 'asc' } })}
+    ${NT('p', L('Order-by = stock-out date − lead time. Suggested qty covers lead time + cover days at the 30-day pace, minus what is available (the 2nd Shipment in transit is not counted until Wayfair lists its items).', 'Order-by = ngày hết hàng − lead time. Số lượng đề xuất đủ bán trong lead time + số ngày đủ bán theo tốc độ 30 ngày, trừ hàng đang có (2nd Shipment đang trên đường chưa được tính đến khi Wayfair hiện danh sách hàng).'), 'sub')}`;
+}
+// 8 · SKU × channel P&L
+function skuChannel(f, t) {
+  const rows = [];
+  for (const ch of ['wf', 'amz']) { if (S.platform !== 'all' && S.platform !== ch) continue; const p = chanPeriod(ch, f, t);
+    for (const [part, xs] of groupBy(p.ps, x => x.part)) { const g = agg(xs), ad = p.ad.byPart[part] || 0, ctr = g.gp; rows.push({ part, ch, units: g.units, net: g.net, contrib: ctr, ads: ad, profit: ctr - ad, m: g.rev ? (ctr - ad) / g.rev : null }); } }
+  return table('brief-skuch', [{ k: 'part', l: 'SKU', f: v => `<b>${esc(v)}</b><small class="sub" data-notr> ${esc(((M.P[v] || {}).name || '').slice(0, 28))}</small>` }, { k: 'ch', l: 'Channel', f: v => chName(v) }, { k: 'units', l: 'Units', num: true }, { k: 'net', l: 'NMV', num: true, f: v => usd(v) }, { k: 'contrib', l: 'Contribution before ads', num: true, f: v => usd(v) }, { k: 'ads', l: 'Ad spend', num: true, f: v => usd(v) }, { k: 'profit', l: 'Contribution after ads', num: true, f: v => `<b class="${v < 0 ? 'neg' : ''}">${usd(v)}</b>` }, { k: 'm', l: 'Margin after ads', num: true, f: v => `<span class="${v < 0 ? 'neg' : ''}">${pct(v, 1)}</span>` }], rows, { def: { k: 'net', d: 'desc' }, max: 14 });
+}
+// 10 · anomaly watch
+function anomalies(sm) {
+  const out = [], y = addDays(M.today, -1);
+  for (const ch of ['wf', 'amz']) { const ds = daysOf(addDays(y, -13), y), u = ds.map(d => sum(M.pieces.filter(x => x.ok && !x.tt && x.ch === ch && x.date === d), x => x.qty));
+    let run = 0; for (let i = u.length - 1; i >= 0 && !u[i]; i--) run++; const avg = sum(u) / 14;
+    if (run >= 3 && avg >= 0.3) out.push(['crit', L(`${chName(ch)}: no orders for ${run} days`, `${chName(ch)}: ${run} ngày không có đơn`), L(`normally ${nf1.format(avg * 7)} units/week — check listing status, price, Buy Box`, `bình thường ${nf1.format(avg * 7)} units/tuần — kiểm tra trạng thái listing, giá, Buy Box`), 'listings']); }
+  const ad = ads(addDays(y, -14), y), days = [...ad.daily.entries()].sort(), last = (ad.daily.get(y) || {}).spend || 0, base = sum(days.filter(([d]) => d < y), ([, v]) => v.spend) / Math.max(1, days.length - 1);
+  if (base > 5 && last > base * 2) out.push(['warn', L(`Ad spend spike yesterday: ${usd(last)}`, `Ad Spend tăng đột biến hôm qua: ${usd(last)}`), L(`2× the 14-day average (${usd(base)}/day)`, `gấp 2 lần trung bình 14 ngày (${usd(base)}/ngày)`), 'ads']);
+  const a7 = ads(addDays(y, -6), y), b7 = ads(addDays(y, -13), addDays(y, -7)), ac = x => x.sales ? x.spend / x.sales : null;
+  if (ac(a7) != null && ac(b7) != null && ac(a7) > ac(b7) * 1.5 && a7.spend > 30) out.push(['warn', L(`ACoS up: ${pct(ac(a7))} vs ${pct(ac(b7))}`, `ACoS tăng: ${pct(ac(a7))} so với ${pct(ac(b7))}`), L('last 7 days vs the 7 before (recent days may still fill in)', '7 ngày gần nhất so với 7 ngày trước (ngày gần có thể còn ghi nhận thêm)'), 'ads']);
+  const lst = (D.amz && D.amz.listings && D.amz.listings.rows) || [], sold = new Set(M.pieces.filter(x => x.ch === 'amz').map(x => x.part));
+  for (const r of lst) if (sold.has(r.sku) && !(r.status || []).includes('BUYABLE')) out.push(['crit', L(`${r.sku} is not buyable on Amazon`, `${r.sku} không mua được trên Amazon`), L('a selling ASIN lost its offer', 'ASIN đang bán bị mất offer'), 'listings']);
+  const rk = (D.amz && D.amz.rank) || [], lr = rk[rk.length - 1] || [], sellers = lr[9];
+  if (sellers > 1) out.push(['warn', L(`${sellers} sellers on our ASIN`, `${sellers} seller trên ASIN của mình`), L('someone else may be selling on the listing — check Buy Box', 'có thể có người khác bán trên listing — kiểm tra Buy Box'), 'listings']);
+  for (const r of sm.rows.filter(r => r.cls === 'hero' && r.avail === 0)) out.push(['crit', L(`Hero ${r.part} is out of stock`, `Hero ${r.part} đã hết hàng`), L(`${n0(r.stock)} on hand, 0 sellable`, `còn ${n0(r.stock)} trong kho, 0 bán được`), 'inventory']);
+  return out.length ? `<div class="siglist">${out.map(([s, t, m, go]) => `<div class="sig ${s === 'crit' ? 'bad' : 'warn'}" data-notr data-goto="${go}"><i>${s === 'crit' ? '!' : '~'}</i><div><b>${t}</b><span>${m}</span></div></div>`).join('')}</div>` : `<div class="sig none">${L('No anomaly in the last 14 days', 'Không có bất thường trong 14 ngày qua')}</div>`;
+}
+// 13 · BOD notes (kept on this device, added to Copy summary and the PDF)
+const noteKey = R0 => `lg-note-${R0.mode}-${R0.mode === 'month' ? R0.ym : R0.t}`;
+function notesCard(R0) { return `<textarea class="bnote" data-note="${noteKey(R0)}" placeholder="${esc(L('Decisions and comments from the meeting… (saved on this device, included in Copy summary and PDF)', 'Quyết định và ý kiến trong buổi họp… (lưu trên máy này, có trong Copy tóm tắt và PDF)'))}">${esc(store2.get(noteKey(R0), ''))}</textarea>`; }
+// 16 · command palette (Ctrl/⌘+K) and number keys for tabs
+function palette() {
+  let el = $('#palette'); if (el) { el.remove(); return; }
+  el = document.createElement('div'); el.id = 'palette';
+  const tabs = [...$$('#tabs button[data-tab]')].map(b => ({ k: 'tab', id: b.dataset.tab, l: b.textContent.trim() })), skus = Object.entries(M.P).map(([k, p]) => ({ k: 'sku', id: k, l: `${k} · ${p.name}` }));
+  el.innerHTML = `<div class="pal"><input placeholder="${esc(L('Go to a tab or SKU…', 'Đi tới tab hoặc SKU…'))}" autofocus><div class="pl"></div></div>`; document.body.appendChild(el);
+  const inp = el.querySelector('input'), list = el.querySelector('.pl'); let sel = 0, items = [];
+  const draw = () => { const q = inp.value.toLowerCase(); items = [...tabs, ...skus].filter(x => x.l.toLowerCase().includes(q) || x.id.toLowerCase().includes(q)).slice(0, 9); sel = Math.min(sel, items.length - 1);
+    list.innerHTML = items.map((x, i) => `<div class="${i === sel ? 'on' : ''}" data-i="${i}"><small>${x.k === 'tab' ? 'TAB' : 'SKU'}</small>${esc(x.l)}</div>`).join(''); };
+  const go = x => { el.remove(); if (!x) return; if (x.k === 'tab') setTab(x.id); else { S.f.sku = new Set([x.id]); setTab('sales'); } };
+  inp.addEventListener('input', () => { sel = 0; draw(); });
+  inp.addEventListener('keydown', e => { if (e.key === 'ArrowDown') { sel = Math.min(items.length - 1, sel + 1); draw(); e.preventDefault(); } else if (e.key === 'ArrowUp') { sel = Math.max(0, sel - 1); draw(); e.preventDefault(); } else if (e.key === 'Enter') go(items[sel]); else if (e.key === 'Escape') el.remove(); });
+  list.addEventListener('click', e => { const d = e.target.closest('[data-i]'); if (d) go(items[+d.dataset.i]); });
+  el.addEventListener('click', e => { if (e.target === el) el.remove(); }); draw(); setTimeout(() => inp.focus(), 0);
+}
+
 // plain-text summary for Zalo / email
 function briefText() {
   const R0 = briefRange(), a = period(R0.f, R0.t).a, b = period(R0.pf, R0.pt).a, km = D.kpi && D.kpi.months.includes(R0.ym) ? kpiMonth(R0.ym) : null, sm = skuModel(R0.t);
@@ -2294,7 +2455,7 @@ function briefText() {
     `• Units ${n0(a.units)} · Profit ${usd(a.profit)} · Margin ${pct(a.margin, 1)} · % Mkt fee ${pct(a.mktPct, 1)} · TACoS ${pct(a.tacos, 1)}`,
     km && km.rr ? `• ${L('Month-end forecast', 'Dự phóng cuối tháng')}: NMV ${usd(km.rr.fNmv)} (${pct(km.rr.fNmv / km.plan('netRev'))} plan) · Profit ${usd(km.rr.fProfit)}` : '',
     `• Hero: ${cls('hero')} · Rising: ${cls('rising')} · Margin Drain: ${cls('drain')}`,
-    `• ${L('Returns & incidents', 'Hoàn hàng & sự cố')} ${usd(a.returns + a.incidents)}; ${L('disputable', 'khiếu nại được')} ${usd(recoverable().amt)}`].filter(Boolean).join('\n');
+    `• ${L('Returns & incidents', 'Hoàn hàng & sự cố')} ${usd(a.returns + a.incidents)}; ${L('disputable', 'khiếu nại được')} ${usd(recoverable().amt)}`, store2.get(noteKey(R0), '') ? `• ${L('Notes', 'Ghi chú')}: ${store2.get(noteKey(R0), '')}` : ''].filter(Boolean).join('\n');
 }
 
 const VIEWS = { overview: viewBrief, kpi: viewBrief, sales: viewSales, profit: viewProfit, customers: viewCustomers, promos: viewPromos, listings: viewListings, ads: viewAds, quality: viewQuality, inventory: viewInventory };
@@ -2332,6 +2493,8 @@ sb.addEventListener('change', e => {
 sb.addEventListener('toggle', e => { const d = e.target; if (d.dataset && d.dataset.ms) S.open[d.dataset.ms] = d.open; }, true);
 $('#view').addEventListener('error', e => { const i = e.target; if (i.tagName === 'IMG' && i.dataset.alt && i.src !== i.dataset.alt) { i.src = i.dataset.alt; i.dataset.alt = ''; } else if (i.tagName === 'IMG' && i.classList.contains('lthumb')) i.style.visibility = 'hidden'; }, true);
 $('#view').addEventListener('toggle', e => { const d = e.target; if (d.dataset && d.dataset.ld) S.open['ld' + d.dataset.ld] = d.open; }, true);
+$('#view').addEventListener('input', e => { if (e.target.matches('[data-sim]')) simUpdate(); const n = e.target.closest('[data-note]'); if (n) store2.set(n.dataset.note, n.value); });
+$('#view').addEventListener('change', e => { if (e.target.matches('[data-sim]')) { simUpdate(); return; } if (e.target.matches('[data-ro]')) { store2.set('lg-' + e.target.dataset.ro, Math.max(7, +e.target.value || 0)); rerender(); return; } if (e.target.matches('[data-bcmp]')) { S.bcmp = e.target.value; rerender(); return; } });
 $('#view').addEventListener('change', e => { const ks = e.target.closest('[data-kpisel]'); if (ks) { S.kpiM = ks.value; rerender(); } });
 $('#view').addEventListener('click', e => {
   const li = e.target.closest('.insights li'); if (li && !e.target.closest('a,button,[data-goto]')) { li.classList.toggle('open'); return; }
@@ -2340,11 +2503,12 @@ $('#view').addEventListener('click', e => {
   const g = e.target.closest('[data-gran]'); if (g) { S.gran = g.dataset.gran; rerender(); return; }
   const am = e.target.closest('[data-adm]'); if (am) { S.adm = am.dataset.adm; rerender(); return; }
   const km = e.target.closest('[data-kpim]'); if (km) { if (km.dataset.kpim <= M.today.slice(0, 7)) { S.kpiM = km.dataset.kpim; S.bp = 'month'; } if (S.tab !== 'overview') setTab('overview'); else rerender(); return; }
+  if (e.target.closest('[data-simreset]')) { store2.set('lg-sim', { ads: 0, dep: 0, el: 1.5, vol: 0, rc: false }); rerender(); return; }
   const bp = e.target.closest('[data-bp]'); if (bp) { S.bp = bp.dataset.bp; rerender(); return; }
   const pc = e.target.closest('[data-pcm]'); if (pc) { S.pcm = pc.dataset.pcm; rerender(); return; }
   const cp = e.target.closest('[data-copy]'); if (cp) { const t = cp.parentElement.querySelector('textarea'); try { navigator.clipboard.writeText(t.value); cp.textContent = 'Copied'; } catch (er) { t.select(); } return; }
   const go = e.target.closest('[data-goto]'); if (go) { setTab(go.dataset.goto); return; }
-  const b = e.target.closest('[data-act]'); if (b) { if (b.dataset.act === 'kpiAll') S.kpiAll = !S.kpiAll; if (b.dataset.act === 'present') { S.present = !S.present; S.slide = 0; if (S.present && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {}); else if (!S.present && document.fullscreenElement) document.exitFullscreen().catch(() => {}); } if (b.dataset.act === 'copyBrief') { const tx = briefText(); (navigator.clipboard ? navigator.clipboard.writeText(tx) : Promise.reject()).then(() => { b.textContent = L('Copied ✓', 'Đã copy ✓'); }).catch(() => prompt('Copy', tx)); return; } if (b.dataset.act === 'hideZero') S.hideZero = !S.hideZero; if (b.dataset.act === 'stAll') S.stAll = !S.stAll; rerender(); return; }
+  const b = e.target.closest('[data-act]'); if (b) { if (b.dataset.act === 'kpiAll') S.kpiAll = !S.kpiAll; if (b.dataset.act === 'present') { S.present = !S.present; S.slide = 0; if (S.present && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {}); else if (!S.present && document.fullscreenElement) document.exitFullscreen().catch(() => {}); } if (b.dataset.act === 'pdf') { document.body.classList.add('printing'); $$('#view details').forEach(d => d.open = true); setTimeout(() => { print(); document.body.classList.remove('printing'); }, 300); return; } if (b.dataset.act === 'copyBrief') { const tx = briefText(); (navigator.clipboard ? navigator.clipboard.writeText(tx) : Promise.reject()).then(() => { b.textContent = L('Copied ✓', 'Đã copy ✓'); }).catch(() => prompt('Copy', tx)); return; } if (b.dataset.act === 'hideZero') S.hideZero = !S.hideZero; if (b.dataset.act === 'stAll') S.stAll = !S.stAll; rerender(); return; }
   const c = e.target.closest('[data-unchip]'); if (c) { const k = c.dataset.unchip; if (k === 'platform') S.platform = 'all'; else if (k === 'tt') S.incTT = false; else S.f[k].delete(c.dataset.v); rerender(); }
 });
 const openFilters = on => { document.body.classList.toggle('filters-open', on); $('#filterBtn').setAttribute('aria-expanded', on); };
@@ -2359,6 +2523,7 @@ addEventListener('scroll', () => { tip.hidden = true; }, { passive: true });
 let rzT, lastW = innerWidth; addEventListener('resize', () => { clearTimeout(rzT); rzT = setTimeout(() => { if (D && Math.abs(innerWidth - lastW) > 30) { lastW = innerWidth; rerender(); } }, 200); });
 $('#themeBtn').onclick = () => { const cur = document.documentElement.dataset.theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'); const nx = cur === 'dark' ? 'light' : 'dark'; document.documentElement.dataset.theme = nx; store.set('lg-theme', nx, true); if (D) rerender(); };
 document.addEventListener('click', e => { const b = e.target.closest('#slideNav [data-slide]'); if (!b) return; if (b.dataset.slide === 'x') { S.present = false; if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); render(); } else { S.slide = (S.slide || 0) + +b.dataset.slide; applySlides(); scrollTo(0, 0); } });
+document.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k' && M) { e.preventDefault(); palette(); return; } if (S.present || !M || e.ctrlKey || e.metaKey || e.altKey || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName) || $('#palette')) return; const n = +e.key; if (n >= 1 && n <= 9) { const b = $$('#tabs button[data-tab]')[n - 1]; if (b) setTab(b.dataset.tab); } });
 document.addEventListener('keydown', e => { if (!S.present || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return; if (['ArrowRight', 'PageDown', ' '].includes(e.key)) { e.preventDefault(); S.slide = (S.slide || 0) + 1; applySlides(); } else if (['ArrowLeft', 'PageUp'].includes(e.key)) { e.preventDefault(); S.slide = (S.slide || 0) - 1; applySlides(); } else if (e.key === 'Escape') { S.present = false; render(); } });
 $('#logoutBtn').onclick = () => { store.del('lg-dk'); location.hash = ''; location.reload(); };
 const th0 = store.get('lg-theme'); if (th0) document.documentElement.dataset.theme = th0;
