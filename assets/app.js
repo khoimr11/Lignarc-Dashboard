@@ -2375,13 +2375,13 @@ function fifoClock() {
       const days = v => v > 0 ? Math.ceil((older + left) / v) : null, dL = days(vL), d7 = days(v7), d30 = days(v30), clr = dL != null ? addDays(M.today, dL) : null;
       const rest = Math.max(0, Math.round(left - Math.max(0, vL * Math.max(0, fi.left) - older))), cogs = mine[0].cogs;
       const st = dL == null ? 'none' : dL <= fi.left ? 'ok' : dL <= fi.left + 30 ? 'late' : 'stuck';
-      rows.push({ part, left, value: left * cogs, since, sd, s7, s30, vL, v7, v30, d7, d30, dL, clr, rest, st }); }
+      const inQ = sum((po.items || []).filter(it => it[0] === part), it => +it[1] || 0) || left; rows.push({ part, inQ, out: Math.max(0, inQ - left), left, value: left * cogs, since, sd, s7, s30, vL, v7, v30, d7, d30, dL, clr, rest, st }); }
     const n = rows.length, atEnd = sum(rows, r => r.rest), valEnd = sum(rows, r => r.rest * (r.value / r.left)), value = sum(rows, r => r.value), pctUsed = Math.min(1, Math.max(0, fi.used / 90)), s = fi.left <= 14 ? 'crit' : fi.left <= 45 ? 'warn' : 'good';
     const dd = v => v == null ? '<span class="sub">—</span>' : v > 365 ? '>365' : n0(v);
     const ST = { ok: [L('On time', 'Kịp hạn'), 'good'], late: [L('Late <30d', 'Trễ <30 ngày'), 'warn'], stuck: [L('Stuck', 'Tồn lâu'), 'crit'], none: [L('No sales', 'Không bán'), 'crit'] };
     const tbl = table('fifo-' + po.id, [
       { k: 'part', l: 'SKU', f: v => `<b title="${esc((M.P[v] || {}).name || '')}">${esc(v)}</b>` },
-      { k: 'left', l: 'Left', num: true }, { k: 'since', l: 'Sold', num: true }, { k: 'sd', l: 'Days sellable', num: true },
+      { k: 'inQ', l: 'In', num: true }, { k: 'out', l: 'Out', num: true }, { k: 'left', l: 'Left', num: true }, { k: 'since', l: 'Sold', num: true }, { k: 'sd', l: 'Days sellable', num: true },
       { k: 'vL', l: '★ Avg/day', num: true, f: v => `<b>${v ? v.toFixed(v < 1 ? 2 : 1) : '—'}</b>` }, { k: 'v30', l: 'Avg/day 30d', num: true, f: v => v ? v.toFixed(v < 1 ? 2 : 1) : '—' }, { k: 'v7', l: 'Avg/day 7d', num: true, f: v => v ? v.toFixed(v < 1 ? 2 : 1) : '—' },
       { k: 'dL', l: '★ Days to clear', num: true, f: (v, r) => `<b class="${r.st === 'ok' ? '' : 'neg'}">${dd(v)}</b>`, sv: r => r.dL ?? 1e9 }, { k: 'd7', l: 'Days @7d', num: true, f: dd, sv: r => r.d7 ?? 1e9 },
       { k: 'clr', l: 'Clear by', f: v => v ? dV(v) : '—', sv: r => r.clr || '9' }, { k: 'rest', l: 'Left day 90', num: true, f: v => v ? `<b class="neg">${v}</b>` : '0' },
