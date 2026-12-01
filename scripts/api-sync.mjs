@@ -298,12 +298,12 @@ async function amazonAds(days, create) {
   if (!prof) throw new Error('no Amazon Ads profile');
   if (PROBE) return { profiles: profiles.map(p => [p.profileId, p.countryCode, p.accountInfo && p.accountInfo.type, p.accountInfo && p.accountInfo.name]) };
   const HS = { ...H, 'Amazon-Advertising-API-Scope': String(prof.profileId) };
-  // Amazon v3 reports take 15–60 min: request them on the 6-hourly run, pick results up on later 15-minute runs.
+  // Amazon v3 reports take 15–60 min: a new set is requested whenever the queue is empty, results are picked up by the following runs.
   const P = (globalThis.SYNC_STATE = globalThis.SYNC_STATE || {});
   delete P.adsReport;
   P.adsQ = (P.adsQ || []).filter(q => Date.now() - q.at < 20 * 3600e3);
   if (create && !P.adsQ.length) {
-    const end = new Date(Date.now() - 864e5), wins = [];
+    const end = new Date(Date.now() - (days > 3 ? 864e5 : 8 * 3600e3)), wins = []; // quick runs include today (US Pacific)
     // first run back-fills 60 days (two 30-day windows, Amazon's limit is 31); later runs refresh the last 14 days, where 14-day attribution still moves
     if (!P.adsBackfilled) wins.push([new Date(end - 59 * 864e5), new Date(end - 30 * 864e5)], [new Date(end - 29 * 864e5), end]); else wins.push([new Date(end - (days - 1) * 864e5), end]);
     for (const [k, cfg] of Object.entries(ADS_REPORTS)) for (const [s, e] of (k === 'pp' ? [[new Date(end - 29 * 864e5), end]] : wins)) {
@@ -325,7 +325,7 @@ async function amazonAds(days, create) {
     }
     if (P.adsQ.length) await sleep(20000);
   }
-  const ent = create || rep.length ? await amazonAdsEntities(base, HS) : null;
+  const ent = days > 3 || rep.length ? await amazonAdsEntities(base, HS) : null;
   if (!ent && !rep.length) return { pending: true, status: P.adsQ.length + ' reports queued' };
   return { v: 2, src: 'amazon-ads', at: Math.floor(Date.now() / 1000), ent, rep, queued: P.adsQ.length };
 }
@@ -372,7 +372,8 @@ async function aes(dk) { return C.subtle.importKey('raw', dk, 'AES-GCM', false, 
   if (SP && T.hourly) jobs.push(['amazon-finances', () => amazonFinances(T.daily ? +(E.AMZ_FIN_DAYS || 400) : 60)]);
   if (SP && T.six) jobs.push(['amazon-traffic', () => amazonTraffic(+(E.AMZ_TRAFFIC_DAYS || 60))], ['amazon-catalog', () => amazonCatalog(ASINS)], ['amazon-feedback', () => amazonFeedback(ASINS)], ['amazon-listings', () => amazonListings(ASINS[0] || 'B0HJQQ3MY4')]);
   if (SP && T.hourly) jobs.push(['amazon-returns', () => amazonReturns(T.daily ? 180 : 59)]);
-  if ((T.six || (st.adsQ && st.adsQ.length)) && has('AMZ_ADS_CLIENT_ID', 'AMZ_ADS_REFRESH_TOKEN') && (E.AMZ_ADS_CLIENT_SECRET || E.AMZ_ADS_USE_SP_SECRET === '1')) jobs.push(['amazon-ads', () => amazonAds(+(E.AMZ_ADS_DAYS || 14), T.six)]);
+  // Amazon Ads every run: a fresh 3-day report set is requested whenever the queue is empty (14 days on the 6-hourly run), results picked up by the next runs
+  if (has('AMZ_ADS_CLIENT_ID', 'AMZ_ADS_REFRESH_TOKEN') && (E.AMZ_ADS_CLIENT_SECRET || E.AMZ_ADS_USE_SP_SECRET === '1')) jobs.push(['amazon-ads', () => amazonAds(T.six ? +(E.AMZ_ADS_DAYS || 14) : 3, true)]);
   if (has('WF_CLIENT_ID', 'WF_CLIENT_SECRET')) { E.WF_SKIP = [T.hourly ? '' : 'inb', T.six ? '' : 'ads,adsSku,adsRank'].filter(Boolean).join(','); jobs.push(['wayfair', wayfair]); }
   if (!jobs.length) { log('No API secrets configured — nothing to do.'); return; }
   const payloads = [], errors = {};
