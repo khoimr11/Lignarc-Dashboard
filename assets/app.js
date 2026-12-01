@@ -831,7 +831,13 @@ function viewCustomers() {
     ${cW || cA ? card('Wayfair vs Amazon buyers', '', `<div class="tbl-wrap"><table class="pnl-tbl"><thead><tr><th></th><th class="num">Wayfair</th><th class="num">Amazon</th></tr></thead><tbody>
       ${[['Orders', o => n0(o.orders)], ['Avg. order value', o => usd(o.aov)], ['Units / order', o => nf1.format(o.upo)], ['Top state', o => esc(o.topS)], ['Top SKU', o => esc(o.topP)], ['East Coast share', o => pct(o.east)], ['B2B share', o => pct(o.b2b)]].map(([l, f]) => `<tr><td>${l}</td><td class="num">${cW ? f(cW) : '—'}</td><td class="num">${cA ? f(cA) : '—'}</td></tr>`).join('')}</tbody></table></div>`) : ''}
   </div>
-  ${card('When customers order', 'Orders by day and hour · US Pacific time (LA)', heatmap([0, 1, 2, 3, 4, 5, 6].filter(d => orders.some(o => o.dow === d)), Array.from({ length: 24 }, (_, h) => h).filter(h => h % 1 === 0), (d, h) => hd(d, h), { rowLabel: d => DOW[d], colLabel: h => String(h), color: 4 }))}
+  ${(() => { const HR = Array.from({ length: 24 }, (_, h) => h), byH = HR.map(h => orders.filter(o => o.hour === h)), cnt = byH.map(x => x.length), mxC = Math.max(...cnt, 1), C = SER();
+    const win = HR.map(h => ({ h, n: cnt[h] + cnt[(h + 1) % 24] + cnt[(h + 2) % 24] })).sort((x, y) => y.n - x.n)[0], tot = sum(cnt);
+    const sumRow = `<tr class="hm-sum"><td><b>${L('Total', 'Tổng')}</b></td>${HR.map(h => `<td class="num${cnt[h] === mxC ? ' peak' : ''}"><b>${cnt[h] || '·'}</b></td>`).join('')}<td class="num"><b>${n0(tot)}</b></td></tr>`;
+    const hm = heatmap([0, 1, 2, 3, 4, 5, 6].filter(d => orders.some(o => o.dow === d)), HR, (d, h) => hd(d, h), { rowLabel: d => DOW[d], colLabel: h => String(h), color: 4 }).replace('</tbody>', sumRow + '</tbody>');
+    const chart = vbars(HR.map(h => ({ label: String(h), v: cnt[h], tip: tipRows(`${h}:00–${h}:59 PT`, [['Orders', n0(cnt[h])], ['Share', pct(tot ? cnt[h] / tot : 0)], ['Revenue', usd(sum(byH[h], o => o.rev || 0))]]) })), { w: CW('full'), h: 240, colors: HR.map(h => cnt[h] >= mxC * 0.7 && cnt[h] ? C[0] : `color-mix(in srgb, ${C[0]} 35%, transparent)`) });
+    const note = tot ? NT('p', L(`Best 3-hour window: <b>${win.h}:00–${(win.h + 3) % 24}:00 PT</b> (${win.n} orders, ${pct(win.n / tot)}). Schedule ad budget boosts, price changes and deal starts just before it.`, `Khung 3 giờ bán tốt nhất: <b>${win.h}:00–${(win.h + 3) % 24}:00 giờ LA</b> (${win.n} đơn, ${pct(win.n / tot)}). Nên tăng ngân sách ads, đổi giá và mở deal ngay trước khung này.`), 'sub hm-note') : '';
+    return card('When customers order', L('Orders by day and hour · US Pacific time (LA) · last row = total per hour', 'Số đơn theo thứ và giờ · giờ LA (PT) · hàng cuối = tổng theo giờ'), hm) + card(L('Orders by hour', 'Số đơn theo giờ'), L('All days · darker = peak hours (≥70% of the busiest hour)', 'Cộng tất cả các ngày · cột đậm = giờ cao điểm (≥70% giờ đông nhất)'), chart + note); })()}
   ${reviewsSection()}
   </div>`;
 }
@@ -2271,6 +2277,17 @@ function briefHero(a, b, R0, km, P, ser) {
     <div class="bh-spark">${spark(ser.rev, C[0])}<span data-notr>${L('Revenue per day', 'Revenue theo ngày')} · ${dV(ser.days[0])} – ${dV(ser.days[ser.days.length - 1])}</span></div>
   </section>`;
 }
+
+// action lists everywhere: priority filter bar + click a row to expand
+function enhancePlans() {
+  $$('#view .plan').forEach(pl => { if (pl.dataset.enh) return; pl.dataset.enh = 1; const rows = [...pl.querySelectorAll(':scope > .plan-row')];
+    rows.forEach(r => { const p = r.querySelector('.plan-body p'); if (p && (p.scrollHeight > p.clientHeight + 2 || r.querySelector('.plan-skus span:nth-child(9)'))) r.insertAdjacentHTML('beforeend', ''), p.insertAdjacentHTML('afterend', `<span class="plan-more" data-notr>${L('Show more ▾', 'Xem thêm ▾')}</span>`); });
+    if (rows.length < 4) return; const grp = {}, pk = r => (/\bp(\d)\b/.exec(r.className) || [0, '3'])[1]; rows.forEach(r => { const t = r.querySelector('.plan-when .tag'), k = pk(r); (grp[k] = grp[k] || { n: 0, cls: t ? t.className : '', l: t ? t.textContent.trim() : '—' }).n++; });
+    const col = c => /bad/.test(c) ? 'var(--crit)' : /warn/.test(c) ? 'var(--warn)' : 'var(--muted)';
+    pl.insertAdjacentHTML('beforebegin', `<div class="plan-bar"><button aria-pressed="true" data-pf="">${L('All', 'Tất cả')}<i>${rows.length}</i></button>${Object.entries(grp).sort().map(([k, g]) => `<button aria-pressed="false" data-pf="${k}"><span class="dot" style="background:${col(g.cls)}"></span>${esc(g.l)}<i>${g.n}</i></button>`).join('')}</div>`);
+    const bar = pl.previousElementSibling; bar.addEventListener('click', e => { const b = e.target.closest('[data-pf]'); if (!b) return; bar.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)); rows.forEach(r => { r.style.display = !b.dataset.pf || pk(r) === b.dataset.pf ? '' : 'none'; }); });
+  });
+}
 // slide-mode presenting: every top-level block of the page is one slide (← → space, Esc to exit)
 function applySlides() {
   const kids = [...$('#view').children].filter(x => !x.classList.contains('page-head') && !x.classList.contains('brief-top'));
@@ -2530,7 +2547,7 @@ function briefText() {
 const VIEWS = { overview: viewBrief, kpi: viewBrief, sales: viewSales, profit: viewProfit, customers: viewCustomers, promos: viewPromos, listings: viewListings, ads: viewAds, quality: viewQuality, inventory: viewInventory };
 function render() {
   renderSidebar();
-  const y = scrollY; $('#view').innerHTML = VIEWS[S.tab](); try { applySlides(); } catch (e) {} if (render.keep) scrollTo(0, y); render.keep = false; loadMedia();
+  const y = scrollY; $('#view').innerHTML = VIEWS[S.tab](); try { applySlides(); } catch (e) {} setTimeout(() => { try { enhancePlans(); } catch (e) {} }, 0); if (render.keep) scrollTo(0, y); render.keep = false; loadMedia();
 }
 // customer photos: data/media/<name>.enc.json, AES-GCM with the data key, decrypted in the browser only
 const MEDIA = new Map();
@@ -2566,6 +2583,7 @@ $('#view').addEventListener('input', e => { if (e.target.matches('[data-sim]')) 
 $('#view').addEventListener('change', e => { if (e.target.matches('[data-sim]')) { simUpdate(); return; } if (e.target.matches('[data-ro]')) { store2.set('lg-' + e.target.dataset.ro, Math.max(7, +e.target.value || 0)); rerender(); return; } if (e.target.matches('[data-bcmp]')) { S.bcmp = e.target.value; rerender(); return; } if (e.target.matches('[data-bwk]')) { S.bwk = e.target.value; if (S.bwk2 && S.bwk2 < S.bwk) S.bwk2 = S.bwk; rerender(); return; } if (e.target.matches('[data-bwk2]')) { S.bwk2 = e.target.value; rerender(); return; } });
 $('#view').addEventListener('change', e => { const ks = e.target.closest('[data-kpisel]'); if (ks) { S.kpiM = ks.value; rerender(); } });
 $('#view').addEventListener('click', e => {
+  const pr = e.target.closest('.plan-row'); if (pr && !e.target.closest('a,button,[data-goto],input,select')) { pr.classList.toggle('open'); const m = pr.querySelector('.plan-more'); if (m) m.textContent = pr.classList.contains('open') ? L('Show less ▴', 'Thu gọn ▴') : L('Show more ▾', 'Xem thêm ▾'); return; }
   const li = e.target.closest('.insights li'); if (li && !e.target.closest('a,button,[data-goto]')) { li.classList.toggle('open'); return; }
   const th = e.target.closest('th[data-sort]');
   if (th) { const id = th.closest('table').dataset.table, k = th.dataset.sort, cur = S.sort[id] || {}; S.sort[id] = { k, d: cur.k === k && cur.d === 'desc' ? 'asc' : 'desc' }; rerender(); return; }
