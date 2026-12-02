@@ -68,7 +68,9 @@ async function amazonOrders(sinceDays, by = 'CreatedAfter') {
         // 12 ship-to state, 13 country, 14 business order — non-PII address fields only (no name, street or phone)
         (o.ShippingAddress && o.ShippingAddress.StateOrRegion) || '', (o.ShippingAddress && o.ShippingAddress.CountryCode) || 'US', o.IsBusinessOrder ? 'yes' : '',
         // 15 promotion ids applied to the item (coupon 'PLM-…', Buy X Get Y 'Percent Off …', deals) — links each sale to its promotion
-        (i.PromotionIds || []).join('|')]);
+        (i.PromotionIds || []).join('|'),
+        // 16 ship-by, 17 deliver-by, 18 ship service, 19 city, 20 ZIP, 21 order item id — what the CastleGate Multichannel shipment needs, still without name/street/phone (those need Amazon's restricted PII role)
+        o.LatestShipDate || '', o.LatestDeliveryDate || '', o.ShipmentServiceLevelCategory || '', (o.ShippingAddress && o.ShippingAddress.City) || '', (o.ShippingAddress && o.ShippingAddress.PostalCode) || '', i.OrderItemId || '']);
     }
   }
   return { v: 1, src: 'amazon-orders', at: Math.floor(Date.now() / 1000), orders: rows };

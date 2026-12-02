@@ -2173,6 +2173,7 @@ function viewBrief() {
     ${card(L('Highlights', 'Điểm sáng'), '', `<div class="siglist">${sigList(hi.slice(0, 4), 'good')}</div>`)}
     ${card(L('Watch-outs', 'Điểm cần xử lý'), '', `<div class="siglist">${sigList(lo.slice(0, 5), 'bad')}</div>`)}
   </div>
+  ${mcfQueue() ? card(L('Amazon orders to ship via CastleGate Multichannel', 'Đơn Amazon cần tạo shipment CastleGate Multichannel'), L('Unshipped FBM orders, most urgent first · refreshed every sync', 'Đơn FBM chưa ship, gấp nhất xếp trước · cập nhật mỗi lần đồng bộ'), mcfQueue()) : ''}
   <div class="grid g-2">
     ${card(L('Anomaly watch', 'Cảnh báo bất thường'), L('Automatic checks on the last 14 days', 'Tự động kiểm tra 14 ngày gần nhất'), anomalies(sm))}
     ${card(L('Data confidence', 'Độ tin cậy dữ liệu'), L('What is exact, what is estimated, how fresh', 'Số nào chính xác, số nào ước tính, mới đến đâu'), dataTrust(f, t))}
@@ -2430,6 +2431,17 @@ function inboundCard() {
       ${NT('p', gaps.length ? L(`<b>Gap risk:</b> ${gaps.map(r => `${r.part} runs out ${dV(r.out)} — ${r.gap} days without stock`).join('; ')}. Protect remaining units (lower ads, no deep discounts) until it lands.`, `<b>Rủi ro đứt hàng:</b> ${gaps.map(r => `${r.part} hết hàng ${dV(r.out)} — ${r.gap} ngày không có hàng`).join('; ')}. Giữ số còn lại (giảm ads, không giảm sâu) đến khi lô này về.`) : L('No SKU runs out before this shipment lands.', 'Không SKU nào hết hàng trước khi lô này về.'), 'sub')}
       ${tbl}${NT('p', L(`Progress from Partner Home as of ${dV(po.trackAt || M.today)}; quantities and COGS from the PO file (PnL 2nd Shipment). Counted as stock only once Wayfair receives it.`, `Tiến độ theo Partner Home ngày ${dV(po.trackAt || M.today)}; số lượng và COGS lấy từ file PO (PnL 2nd Shipment). Chỉ tính vào tồn kho khi Wayfair nhận hàng.`), 'sub fnote')}</div>`; }).join('');
 }
+// Amazon FBM orders waiting to be shipped through CastleGate Multichannel (no name / street / phone — open the order in Seller Central for those)
+function mcfQueue() {
+  const rows = ((D.amz && D.amz.orders) || []).filter(r => r[8] === 'mfn' && /^(Unshipped|PartiallyShipped)$/.test(r[2]) && r[5] > 0);
+  if (!rows.length) return '';
+  const now = new Date(), hrs = iso => iso ? (new Date(iso) - now) / 36e5 : null, fmtT = iso => iso ? new Intl.DateTimeFormat(VI() ? 'vi-VN' : 'en-US', { timeZone: 'America/Los_Angeles', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(new Date(iso)) + ' PT' : '—';
+  const items = rows.map(r => ({ id: r[0], date: r[1], part: r[3], qty: r[5], price: r[6], sb: r[16], db: r[17], svc: r[18], loc: [r[19], r[12], r[20]].filter(Boolean).join(', '), h: hrs(r[16]) })).sort((a, b) => (a.sb || '9').localeCompare(b.sb || '9'));
+  return `<div class="mcfq">${items.map(x => { const urg = x.h != null && x.h < 24 ? 'crit' : x.h != null && x.h < 48 ? 'warn' : 'ok';
+    return `<div class="mq ${urg}"><div class="mq-h"><b class="mono" data-notr>${esc(x.id)}</b><button class="view-toggle" data-copyid="${esc(x.id)}">${L('Copy ID', 'Copy ID')}</button><a class="view-toggle" href="https://sellercentral.amazon.com/orders-v3/order/${encodeURIComponent(x.id)}" target="_blank" rel="noopener">${L('Open in Seller Central ↗', 'Mở Seller Central ↗')}</a><em>${x.h == null ? '' : x.h < 0 ? L('LATE to ship', 'TRỄ hạn ship') : L(`ship within ${Math.floor(x.h)} h`, `còn ${Math.floor(x.h)} giờ để ship`)}</em></div>
+      <div class="mq-g" data-notr>${[[L('SKU / qty', 'SKU / SL'), `<b>${esc(x.part)}</b> × ${x.qty}`], [L('Ship by', 'Ship trước'), fmtT(x.sb)], [L('Deliver by', 'Giao trước'), fmtT(x.db)], [L('Service', 'Dịch vụ'), esc(x.svc || '—')], [L('Ship to (city, state, ZIP)', 'Giao đến (TP, bang, ZIP)'), esc(x.loc || '—')], [L('Ordered', 'Ngày đặt'), dV(x.date)]].map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join('')}</div></div>`; }).join('')}
+    ${NT('p', L('Steps: 1) Open the order in Seller Central and copy name, street and phone (Amazon only shares them with apps that hold its restricted PII role, so the dashboard does not store them). 2) Partner Home › CastleGate Multichannel › create the outbound order with the same SKU, qty and service. 3) Paste the tracking number back with Confirm shipment before the ship-by time.', 'Các bước: 1) Mở đơn trong Seller Central, copy tên, địa chỉ, SĐT (Amazon chỉ chia sẻ cho app có quyền PII đặc biệt, nên dashboard không lưu). 2) Partner Home › CastleGate Multichannel › tạo đơn xuất với cùng SKU, SL và dịch vụ. 3) Dán mã tracking vào Confirm shipment trước hạn ship.'), 'sub fnote')}</div>`;
+}
 // 6 · reorder planner
 function reorderPlan(sm) {
   const lead = store2.get('lg-lead', 90), cover = store2.get('lg-cover', 60);
@@ -2603,6 +2615,7 @@ $('#view').addEventListener('input', e => { if (e.target.matches('[data-sim]')) 
 $('#view').addEventListener('change', e => { if (e.target.matches('[data-sim]')) { simUpdate(); return; } if (e.target.matches('[data-ro]')) { store2.set('lg-' + e.target.dataset.ro, Math.max(7, +e.target.value || 0)); rerender(); return; } if (e.target.matches('[data-bcmp]')) { S.bcmp = e.target.value; rerender(); return; } if (e.target.matches('[data-bq]')) { S.bq = e.target.value; rerender(); return; } if (e.target.matches('[data-bwk]')) { S.bwk = e.target.value; if (S.bwk2 && S.bwk2 < S.bwk) S.bwk2 = S.bwk; rerender(); return; } if (e.target.matches('[data-bwk2]')) { S.bwk2 = e.target.value; rerender(); return; } });
 $('#view').addEventListener('change', e => { const ks = e.target.closest('[data-kpisel]'); if (ks) { S.kpiM = ks.value; rerender(); } });
 $('#view').addEventListener('click', e => {
+  const cpi = e.target.closest('[data-copyid]'); if (cpi) { (navigator.clipboard ? navigator.clipboard.writeText(cpi.dataset.copyid) : Promise.reject()).then(() => { cpi.textContent = L('Copied ✓', 'Đã copy ✓'); }).catch(() => {}); return; }
   const pr = e.target.closest('.plan-row'); if (pr && !e.target.closest('a,button,[data-goto],input,select')) { pr.classList.toggle('open'); const m = pr.querySelector('.plan-more'); if (m) m.textContent = pr.classList.contains('open') ? L('Show less ▴', 'Thu gọn ▴') : L('Show more ▾', 'Xem thêm ▾'); return; }
   const li = e.target.closest('.insights li'); if (li && !e.target.closest('a,button,[data-goto]')) { li.classList.toggle('open'); return; }
   const th = e.target.closest('th[data-sort]');
