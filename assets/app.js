@@ -100,7 +100,7 @@ function build() {
     lines.push({ ch: 'wf', po: r[0], date: ts ? vnDay(ts) : r[2], ts, hour: hd ? hd.h : null, dow: hd ? hd.dow : null, status, ok: OK_STATUS(status), retailer: r[4] || 'Wayfair', state: r[5], country: r[6] || 'US', part: r[7], qty, price, base, b2b: /yes/i.test(r[13] || ''), tt: TT_RE.test(r[14] || '') || TT.has(r[0]) });
   }
   // Amazon (Seller Central, FBM shipped by CastleGate Multichannel): exact money from the SP-API Finances transactions
-  const FIN = (D.amz && D.amz.fin) || [], finBy = {}, amzSvc = [];
+  const FIN = finDedup((D.amz && D.amz.fin) || []), finBy = {}, amzSvc = [];
   const leafSum = (lf, re) => Object.entries(lf || {}).reduce((a, [k, v]) => re.test(k) ? a + v : a, 0);
   for (const t of FIN) {
     const lf = t[9] || {}, date = vnDay(t[1]);
@@ -244,6 +244,9 @@ function ads(f, t) {
   return out;
 }
 
+// Amazon lists a deferred order twice: once when it is deferred (DEFERRED → DEFERRED_RELEASED) and again when the money is released (RELEASED),
+// with identical amounts. Count each order event once, keeping the latest status.
+function finDedup(rows) { const by = new Map(); for (const t of rows) { const k = t[4] ? `${t[2]}|${t[4]}|${t[8]}|${JSON.stringify(t[9])}` : t[0]; const o = by.get(k); if (!o || t[1] > o[1]) by.set(k, t); } return [...by.values()]; }
 // period summary with profit
 function period(f, t) {
   const all = basePieces().filter(x => inRange(x, f, t)), ps = all.filter(x => !x.tt), a = agg(all), ad = ads(f, t), dd = deductions(f, t);
@@ -2333,7 +2336,7 @@ function dataTrust(f, t) {
 }
 // 2 · cash view: what has been paid vs what the dashboard books
 function cashView(f, t) {
-  const fin = (D.amz && D.amz.fin) || [], inR = x => { const d = vnDay(x[1]); return d >= f && d <= t; };
+  const fin = finDedup((D.amz && D.amz.fin) || []), inR = x => { const d = vnDay(x[1]); return d >= f && d <= t; };
   const amzBooked = chanPeriod('amz', f, t).a.net, posted = sum(fin.filter(x => inR(x) && x[2] === 'Shipment'), x => x[7]), rel = sum(fin.filter(x => inR(x) && x[3] === 'RELEASED' && x[2] === 'Shipment'), x => x[7]), def = sum(fin.filter(x => inR(x) && x[3] === 'DEFERRED'), x => x[7]);
   const W = chanPeriod('wf', f, t).a, wfDed = W.returns + W.incidents;
   const row = (k, v, n) => `<div><span>${k}</span><b class="${v < 0 ? 'neg' : ''}">${usd(v)}</b>${n ? NT('small', n) : ''}</div>`;
