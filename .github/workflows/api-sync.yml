@@ -64,6 +64,8 @@ jobs:
           CYCLE=600; [ "$N" != "0" ] && CYCLE=360
           WAIT=$(( CYCLE - ($(date +%s) - RUN_START) )); [ $WAIT -lt 30 ] && WAIT=30
           echo "next run in ${WAIT}s (Amazon Ads reports queued: $N)"; sleep $WAIT
-          OTHERS=$(gh run list --workflow api-sync.yml --limit 20 --json databaseId,status,createdAt -q "[.[] | select(.databaseId != ${{ github.run_id }}) | select(.status==\"in_progress\" or ((.status==\"queued\" or .status==\"waiting\" or .status==\"pending\" or .status==\"requested\") and ((.createdAt | fromdateiso8601) > (now - 1800))))] | length")
-          # a run stuck in "queued" for over 30 min is a GitHub ghost (cannot even be cancelled) - it must not block the chain
+          OTHERS=$(gh run list --workflow api-sync.yml --limit 20 --json databaseId,status,createdAt -q "[.[] | select(.databaseId != ${{ github.run_id }}) | select(((.status==\"queued\" or .status==\"waiting\" or .status==\"pending\" or .status==\"requested\") and ((.createdAt | fromdateiso8601) > (now - 1800))))] | length")
+          # only a run already waiting (queued < 30 min old) makes this one skip booking. A run that is still in progress is ignored: two runs
+          # finishing together used to see each other and both skip, which stopped the chain for 9 h. Extra bookings are harmless - the
+          # concurrency group keeps a single pending run. A run stuck in "queued" for over 30 min is a GitHub ghost and is ignored too.
           if [ "${OTHERS:-0}" = "0" ]; then gh workflow run api-sync.yml --ref main && echo "next run booked"; else echo "another run is already queued ($OTHERS) - not booking"; fi
