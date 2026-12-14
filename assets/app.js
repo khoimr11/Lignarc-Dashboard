@@ -2580,7 +2580,101 @@ function briefText() {
     `• ${L('Returns & incidents', 'Hoàn hàng & sự cố')} ${usd(a.returns + a.incidents)}; ${L('disputable', 'khiếu nại được')} ${usd(recoverable().amt)}`, store2.get(noteKey(R0), '') ? `• ${L('Notes', 'Ghi chú')}: ${store2.get(noteKey(R0), '')}` : ''].filter(Boolean).join('\n');
 }
 
-const VIEWS = { overview: viewBrief, kpi: viewBrief, sales: viewSales, profit: viewProfit, customers: viewCustomers, promos: viewPromos, listings: viewListings, ads: viewAds, quality: viewQuality, inventory: viewInventory };
+
+// ================= FBA plan (Vestra 3-tier cart, 5C8N): every Amazon FBA cost, price ladder, break-even =================
+// Rates: Amazon US 2026 FBA rate card (non-apparel, price ≥ $10, Jan 15 2026 → Jan 14 2027) + 3.5% fuel & logistics surcharge (Apr 17 2026).
+const FBA_DEF = { sku: '5C8N', L: 0, W: 0, H: 0, wt: 0, list: 79.99, disc: 15, cogs: 0, inbound: 2.5, place: 'partial', months: 1.5, retRate: 5, unsell: 30, tacos: 12, coupon: 0, refPromo: 1, peak: 0 };
+function fbaTier(L, W, H, wt) {
+  const d = [L, W, H].map(Number).sort((a, b) => b - a), g = d[0] + 2 * (d[1] + d[2]), dimW = Math.max(d[0], 0) * Math.max(d[1], 2) * Math.max(d[2], 2) / 139;
+  if (d[0] <= 18 && d[1] <= 14 && d[2] <= 8 && wt <= 20) { const sw = Math.ceil(Math.max(wt, d[0] * d[1] * d[2] / 139) * 4) / 4; return { tier: 'Large standard', sw, dimW, g, d }; }
+  const sw = Math.ceil(Math.max(wt, dimW));
+  if (d[0] <= 37 && d[1] <= 28 && d[2] <= 20 && g <= 130 && sw <= 50) return { tier: 'Small bulky', sw, dimW, g, d };
+  if (d[0] <= 59 && d[1] <= 33 && d[2] <= 33 && g <= 130 && sw <= 50) return { tier: 'Large bulky', sw, dimW, g, d };
+  return { tier: 'Extra-large', sw, dimW, g, d };
+}
+function fbaFeeOf(t, peak) {
+  const w = t.sw; let f;
+  if (t.tier === 'Large standard') f = 6.69 + 0.32 * Math.max(0, w - 3); // approx. ($50+ band)
+  else if (t.tier === 'Small bulky') f = 7.55 + 0.38 * Math.max(0, w - 1);
+  else if (t.tier === 'Large bulky') f = 9.35 + 0.38 * Math.max(0, w - 1);
+  else if (w <= 50) f = 26.33 + 0.38 * Math.max(0, w - 1);
+  else if (w <= 70) f = 37.32 + 0.75 * Math.max(0, w - 51);
+  else if (w <= 150) f = 51.32 + 0.75 * Math.max(0, w - 71);
+  else f = 194.95 + 0.19 * (w - 151);
+  return f * (peak ? 1.1 : 1) * 1.035;
+}
+function placementOf(t, mode) {
+  if (mode === 'optimized' || t.tier === 'Extra-large') return 0;
+  const w = t.sw, lb = t.tier === 'Large bulky', band = w <= 5 ? 0 : w <= 12 ? 1 : w <= 28 ? 2 : w <= 42 ? 3 : 4;
+  const minimal = lb ? [1.55, 2.5, 3.75, 5.15, 6.0] : [1.35, 2.08, 3.12, 4.45, 5.38], partial = lb ? [0.9, 1.23, 1.56, 2.0, 2.37] : [0.83, 1.2, 1.5, 1.94, 2.28];
+  return (mode === 'minimal' ? minimal : partial)[band];
+}
+function fbaUnit(x, t, list, disc) {
+  const net = list * (1 - disc / 100), cuft = t.d[0] * t.d[1] * t.d[2] / 1728, mon = +(M.today.slice(5, 7)), rate = mon >= 10 ? 1.40 : 0.56;
+  const ref = net * 0.15 * 1.034 * (x.refPromo ? 1 / 3 : 1), fba = fbaFeeOf(t, x.peak), place = placementOf(t, x.place), store = cuft * rate * x.months;
+  const retFee = 6.74 + 0.32 * Math.max(0, t.sw - 1), ret = x.retRate / 100 * (retFee + x.unsell / 100 * x.cogs + ref * 0.2), ads = x.tacos / 100 * net, coup = x.coupon ? 0.025 * net : 0;
+  const costs = [['Amazon referral fee', ref, x.refPromo ? '15% + 3.4% tax, ⅔ off (current Amazon fee promotion)' : '15% + 3.4% tax'], ['FBA fulfillment fee', fba, `${t.tier}, ${t.sw} lb billed${x.peak ? ', peak +10%' : ''}, +3.5% fuel surcharge`], ['Inbound to Amazon FC', x.inbound, 'freight CastleGate / port → Amazon FC'], ['Inbound placement fee', place, x.place], ['Monthly storage', store, `${nf1.format(cuft)} ft³ × $${rate}/ft³ × ${x.months} mo`], ['Returns', ret, `${x.retRate}% return rate · $${retFee.toFixed(2)} processing + ${x.unsell}% unsellable`], ['Ads', ads, `${x.tacos}% TACoS`], ['Coupon fee', coup, x.coupon ? '2.5% of sales (+$5 per coupon)' : 'price discount, no fee'], ['COGS (landed)', x.cogs, 'FOB $15.90 + freight + duty']];
+  const total = sum(costs, c => c[1]); return { net, costs, total, profit: net - total, margin: net ? (net - total) / net : null, fba, cuft };
+}
+// break-even net price: costs that scale with price (referral, ads, coupon, returns' referral part) vs fixed
+function fbaBep(x, t, withCogs) {
+  const a = fbaUnit({ ...x, cogs: withCogs ? x.cogs : 0, unsell: withCogs ? x.unsell : 0 }, t, 100, 0), b = fbaUnit({ ...x, cogs: withCogs ? x.cogs : 0, unsell: withCogs ? x.unsell : 0 }, t, 200, 0);
+  const slope = (b.total - a.total) / 100, fixed = a.total - slope * 100; return slope < 1 ? fixed / (1 - slope) : null;
+}
+function viewFba() {
+  const saved = store2.get('lg-fba', {}), x = { ...FBA_DEF, ...saved }, sku = x.sku, lst = ((D.amz && D.amz.listings && D.amz.listings.rows) || []).find(r => r.sku === sku) || {};
+  // package size: listing package dims → item dims + 1" → editable default
+  const pd = lst.pkgDims, idm = lst.dims;
+  if (!x.L) { if (pd) [x.L, x.W, x.H] = pd.slice(0, 3).map(v => Math.round(v * 10) / 10); else if (idm && idm[0]) [x.L, x.W, x.H] = idm.map(v => Math.round((+v || 0) + 1)); else [x.L, x.W, x.H] = [33, 18, 13]; }
+  if (!x.wt) x.wt = +lst.pkgWeight || (+lst.weight ? +lst.weight + 2 : 22);
+  if (!x.cogs) x.cogs = Math.round((lastCogsG(sku) || 40.01) * 100) / 100;
+  const t = fbaTier(x.L, x.W, x.H, x.wt), u = fbaUnit(x, t, x.list, x.disc), mcf = (M.A && +M.A.amzMcf) || 20.85;
+  const bepFull = fbaBep(x, t, true), bepCash = fbaBep(x, t, false), bepList = bepFull ? bepFull / (1 - x.disc / 100) : null;
+  // MCF comparison at the same price: CastleGate Multichannel instead of FBA fee + inbound + placement + Amazon storage; returns not handled
+  const mcfCost = u.total - (u.fba + x.inbound + placementOf(t, x.place) + u.costs[4][1]) + mcf * 1.035, mcfProfit = u.net - mcfCost;
+  // sales pace and stock
+  const pcs = M.pieces.filter(p => p.ok && p.part === sku && p.date > addDays(M.today, -30)), v30 = sum(pcs.filter(p => p.ch === 'amz'), p => p.qty) / 30, vAll = sum(pcs, p => p.qty) / 30;
+  const inv = ((D.wf && D.wf.inv) || []).find(r => r[0] === sku) || [], avail = +inv[3] || 0, inc = incoming(sku);
+  const inp = (k, l, step = 'any', suf = '', tip = '') => `<label class="fi"${tip ? ` data-tip="${esc(tip)}"` : ''}><span>${l}</span><div><input type="number" step="${step}" data-fba="${k}" value="${x[k]}">${suf ? `<em>${suf}</em>` : ''}</div></label>`;
+  const sel = (k, l, opts) => `<label class="fi"><span>${l}</span><div><select data-fba="${k}">${opts.map(([v, n]) => `<option value="${v}"${String(x[k]) === String(v) ? ' selected' : ''}>${n}</option>`).join('')}</select></div></label>`;
+  const inputs = `<div class="fba-in">
+    <div class="fg"><h4>${L('Package (as shipped to Amazon)', 'Kiện hàng (khi gửi vào kho Amazon)')}</h4>${inp('L', 'Length', '0.1', 'in')}${inp('W', 'Width', '0.1', 'in')}${inp('H', 'Height', '0.1', 'in')}${inp('wt', 'Weight', '0.1', 'lb')}</div>
+    <div class="fg"><h4>${L('Price', 'Giá bán')}</h4>${inp('list', 'List price', '0.01', '$')}${inp('disc', 'Price discount', '1', '%')}${sel('coupon', 'Discount type', [[0, L('Sale price (no fee)', 'Giảm giá trực tiếp (không phí)')], [1, L('Coupon (2.5% fee)', 'Coupon (phí 2.5%)')]])}${sel('refPromo', L('Referral ⅔ off', 'Giảm ⅔ phí giới thiệu'), [[1, L('Yes (current)', 'Có (hiện tại)')], [0, 'No']])}</div>
+    <div class="fg"><h4>${L('Costs', 'Chi phí')}</h4>${inp('cogs', 'COGS landed', '0.01', '$', 'FIFO landed cost of the current stock; 2nd Shipment DDP est. $40.01')}${inp('inbound', 'Inbound / unit', '0.01', '$', 'Freight from CastleGate NJ (or the port) to the Amazon FC, per unit')}${sel('place', 'Placement', [['optimized', 'Amazon-optimized ($0, ≥5 cartons/FC)'], ['partial', 'Partial split (2–3 FCs)'], ['minimal', 'Minimal split (1 FC)']])}${inp('months', 'Months in FBA', '0.5', 'mo')}</div>
+    <div class="fg"><h4>${L('Risk & marketing', 'Rủi ro & marketing')}</h4>${inp('tacos', 'TACoS', '1', '%')}${inp('retRate', 'Return rate', '1', '%')}${inp('unsell', 'Unsellable returns', '5', '%')}${sel('peak', L('Season', 'Mùa'), [[0, 'Non-peak'], [1, 'Peak (Oct 15–Jan 14) ≈ +10%']])}</div>
+    <button class="view-toggle" data-fbareset>${L('Reset to defaults', 'Về mặc định')}</button></div>`;
+  const tiles = `<div class="grid g-kpi k3">
+    ${kpi('Size tier', esc(t.tier), `${t.d.map(v => nf1.format(v)).join(' × ')} in · dim weight ${n0(t.dimW)} lb · billed ${t.sw} lb`)}
+    ${kpi('FBA fee / unit', usd(u.fba, 2), L(`vs CastleGate Multichannel ≈ ${usd(mcf * 1.035, 2)}`, `so với CastleGate Multichannel ≈ ${usd(mcf * 1.035, 2)}`))}
+    ${kpi('Net price', usd(u.net, 2), `${usd(x.list, 2)} − ${x.disc}%`)}
+    ${kpi('Profit / unit (FBA)', `<span class="${u.profit < 0 ? 'neg' : ''}">${usd(u.profit, 2)}</span>`, `margin ${pct(u.margin, 1)} · MCF at same price ${usd(mcfProfit, 2)}`)}
+    ${kpi('Break-even price', bepFull ? usd(bepFull, 2) : '—', L(`net · list ${bepList ? usd(bepList, 2) : '—'} at ${x.disc}% off`, `giá thực nhận · giá niêm yết ${bepList ? usd(bepList, 2) : '—'} khi giảm ${x.disc}%`))}
+    ${kpi('Cash break-even', bepCash ? usd(bepCash, 2) : '—', L('net price that covers every Amazon cost when COGS is already paid (clearance floor)', 'giá thực nhận đủ bù mọi phí Amazon khi COGS đã chi (sàn giá xả hàng)'))}</div>`;
+  const brk = `<table class="tbl fba-brk"><thead><tr><th>${L('Per unit', 'Mỗi unit')}</th><th class="num">USD</th><th class="num">% net</th><th>${L('How', 'Cách tính')}</th></tr></thead><tbody><tr class="b"><td>Net price</td><td class="num">${usd(u.net, 2)}</td><td class="num">100%</td><td></td></tr>${u.costs.map(([k, v, h]) => `<tr><td>${k}</td><td class="num">−${usd(v, 2)}</td><td class="num">${pct(u.net ? v / u.net : 0, 1)}</td><td class="sub">${esc(h)}</td></tr>`).join('')}<tr class="b"><td>Profit</td><td class="num ${u.profit < 0 ? 'neg' : ''}">${usd(u.profit, 2)}</td><td class="num">${pct(u.margin, 1)}</td><td></td></tr></tbody></table>`;
+  const LP = [59.99, 64.99, 69.99, 74.99, 79.99, 84.99, 89.99, 99.99], DS = [0, 10, 15, 20, 25, 30];
+  const grid = `<div class="tbl-wrap"><table class="tbl fba-grid"><thead><tr><th>${L('List price ↓ / discount →', 'Giá niêm yết ↓ / giảm →')}</th>${DS.map(d => `<th class="num">${d}%</th>`).join('')}</tr></thead><tbody>${LP.map(lp => `<tr><td><b>${usd(lp, 2)}</b></td>${DS.map(d => { const r = fbaUnit(x, t, lp, d), c = r.profit >= 3 ? 'pos' : r.profit >= 0 ? 'even' : 'loss'; return `<td class="num ${c}${lp === x.list && d === x.disc ? ' cur' : ''}" data-tip="${esc(tipRows(`${usd(lp, 2)} − ${d}% = ${usd(r.net, 2)}`, [['Profit / unit', usd(r.profit, 2)], ['Margin', pct(r.margin, 1)], ['FBA fee', usd(r.fba, 2)]]))}">${usd(r.profit, 2)}</td>`; }).join('')}</tr>`).join('')}</tbody></table></div><div class="legend"><span><i style="background:var(--good)"></i>${L('≥ $3 profit', 'lãi ≥ $3')}</span><span><i style="background:var(--warn)"></i>${L('$0–3 (break-even zone)', '$0–3 (vùng hòa vốn)')}</span><span><i style="background:var(--crit)"></i>${L('loss', 'lỗ')}</span><span>${L('outlined = current inputs', 'ô viền = thông số đang chọn')}</span></div>`;
+  // pushing the stock: clearance plan
+  const stock = avail + inc.q, pace = Math.max(v30, 0.1), days = stock / pace;
+  const best = (() => { let b = null; for (const lp of LP) for (const d of DS) { const r = fbaUnit(x, t, lp, d); if (r.profit >= 0 && (!b || r.net < b.net)) b = { lp, d, ...r }; } return b; })();
+  const plan = [
+    L(`<b>Size decides everything.</b> At ${t.d.map(v => nf1.format(v)).join(' × ')} in the cart bills as <b>${t.sw} lb</b> (${t.tier}) → FBA fee ${usd(u.fba, 2)}/unit. ${u.fba > mcf * 1.035 ? `That is <b>${usd(u.fba - mcf * 1.035, 2)} more than Multichannel</b> — FBA only pays off through Prime conversion, Buy Box and Amazon-handled returns.` : `That is ${usd(mcf * 1.035 - u.fba, 2)} cheaper than Multichannel per unit, plus Amazon handles returns.`} Measure the real carton: every inch off the longest side or 1 lb of dim weight moves the fee.`, `<b>Kích thước quyết định tất cả.</b> Với kiện ${t.d.map(v => nf1.format(v)).join(' × ')} in, kệ bị tính <b>${t.sw} lb</b> (${t.tier}) → phí FBA ${usd(u.fba, 2)}/unit. ${u.fba > mcf * 1.035 ? `Cao hơn Multichannel <b>${usd(u.fba - mcf * 1.035, 2)}</b> — FBA chỉ có lợi nhờ huy hiệu Prime (tăng chuyển đổi), Buy Box và Amazon tự xử lý hoàn hàng.` : `Rẻ hơn Multichannel ${usd(mcf * 1.035 - u.fba, 2)}/unit, lại được Amazon xử lý hoàn hàng.`} Cần đo đúng kích thước thùng: giảm 1 inch cạnh dài nhất hoặc 1 lb trọng lượng quy đổi đều làm phí thay đổi.`),
+    bepFull ? L(`<b>Break-even:</b> net price ${usd(bepFull, 2)} (list ${usd(bepList, 2)} at ${x.disc}% off). Cash floor for clearance (COGS already paid): ${usd(bepCash, 2)} net — below that every sale loses cash.`, `<b>Hòa vốn:</b> giá thực nhận ${usd(bepFull, 2)} (niêm yết ${usd(bepList, 2)} khi giảm ${x.disc}%). Sàn giá xả hàng (COGS đã chi): ${usd(bepCash, 2)} — thấp hơn mức này mỗi đơn đều mất tiền mặt.`) : '',
+    best ? L(`<b>Lowest price that still breaks even:</b> ${usd(best.lp, 2)} with ${best.d}% off (net ${usd(best.net, 2)}, ${usd(best.profit, 2)}/unit). Use this as the event / Lightning-deal price; keep the everyday price one step above it.`, `<b>Giá thấp nhất vẫn hòa vốn:</b> ${usd(best.lp, 2)} giảm ${best.d}% (thực nhận ${usd(best.net, 2)}, ${usd(best.profit, 2)}/unit). Dùng làm giá event / Lightning deal; giá hằng ngày đặt cao hơn một nấc.`) : L('<b>No price on the ladder breaks even</b> with these inputs — reduce the carton size, TACoS or inbound cost first.', '<b>Không mức giá nào trong bảng hòa vốn</b> với thông số này — cần giảm kích thước thùng, TACoS hoặc phí inbound trước.'),
+    L(`<b>Stock to push:</b> ${n0(avail)} at CastleGate + ${n0(inc.q)} on the water (ETA ${inc.eta ? dV(inc.eta) : '—'}) = ${n0(stock)} units. At the current Amazon pace (${nf1.format(v30 * 30)}/month) that is ~${n0(days)} days of sales. Send the first FBA shipment as a test of ~${n0(Math.max(20, Math.round(pace * 30)))} units (one month), keep the rest at CastleGate for Wayfair, and switch the Amazon offer to FBA once it is received.`, `<b>Hàng cần đẩy:</b> ${n0(avail)} ở CastleGate + ${n0(inc.q)} đang về (ETA ${inc.eta ? dV(inc.eta) : '—'}) = ${n0(stock)} units. Với tốc độ Amazon hiện tại (${nf1.format(v30 * 30)}/tháng) cần khoảng ${n0(days)} ngày. Gửi lô FBA đầu tiên dạng thử ~${n0(Math.max(20, Math.round(pace * 30)))} units (đủ 1 tháng), phần còn lại giữ ở CastleGate cho Wayfair, chuyển offer Amazon sang FBA khi Amazon nhận hàng.`),
+    L('<b>Steps:</b> 1) measure and weigh one boxed cart (update the inputs); 2) Seller Central › Revenue Calculator with the ASIN to confirm the fee; 3) convert the offer to FBA, create a Send-to-Amazon shipment (Amazon-optimized split if ≥5 cartons per FC, else partial); 4) book freight from CastleGate NJ or ship the next container straight to the FC; 5) set the event price from the ladder and a smaller everyday discount.', '<b>Các bước:</b> 1) đo và cân 1 thùng kệ thật (cập nhật thông số); 2) Seller Central › Revenue Calculator với ASIN để xác nhận phí; 3) chuyển offer sang FBA, tạo lô Send-to-Amazon (chọn Amazon-optimized nếu ≥5 thùng/kho, nếu không thì partial); 4) book vận chuyển từ CastleGate NJ hoặc cho container kế tiếp đi thẳng vào kho Amazon; 5) đặt giá event theo bảng giá, giá hằng ngày giảm ít hơn.'),
+  ].filter(Boolean);
+  return `${pageHead(L('FBA plan · Vestra 3-tier cart', 'Kế hoạch FBA · Kệ 3 tầng Vestra'), L(`${sku} · FOB $15.90 · Amazon US 2026 FBA rate card + 3.5% fuel surcharge · every input is editable and saved on this device`, `${sku} · FOB $15.90 · biểu phí FBA Amazon US 2026 + phụ phí nhiên liệu 3.5% · mọi thông số chỉnh được, lưu trên máy này`))}
+  ${card(L('Inputs', 'Thông số'), pd ? L('Package size from the Amazon listing', 'Kích thước kiện lấy từ listing Amazon') : L('Package size not on the listing yet — estimate, replace with the real carton', 'Listing chưa có kích thước kiện — đang dùng ước tính, thay bằng số đo thùng thật'), inputs)}
+  ${tiles}
+  <div class="grid g-2">
+    ${card(L('Cost per unit (FBA)', 'Chi phí mỗi unit (FBA)'), L('Every Amazon cost at the current inputs', 'Toàn bộ chi phí Amazon theo thông số hiện tại'), brk)}
+    ${card(L('Plan to push the stock', 'Kế hoạch đẩy hàng'), L('Built from the inputs and live sales', 'Tính từ thông số và số bán thực tế'), NT('ol', plan.map(p => `<li>${p}</li>`).join(''), 'fba-plan'))}
+  </div>
+  ${card(L('Price ladder · profit per unit', 'Bảng giá · lãi mỗi unit'), L('List price × discount, FBA, all costs included', 'Giá niêm yết × mức giảm, bán FBA, đã gồm mọi chi phí'), grid)}
+  ${NT('p', L('Sources: Amazon 2026 US FBA rate card (non-peak Jan 15–Oct 14, 2026; 2027 rates from Jan 15, 2027 average +$0.19/unit), 3.5% fuel & logistics surcharge since Apr 17, 2026, 2026 inbound placement and returns-processing fees for bulky items, oversize storage $0.56 (Jan–Sep) / $1.40 (Oct–Dec) per ft³. Size tiers: Small bulky ≤ 37 × 28 × 20 in, Large bulky ≤ 59 × 33 × 33 in, both ≤ 50 lb and length + girth ≤ 130 in; billed weight = greater of unit and dimensional weight (L×W×H ÷ 139). Peak surcharge for bulky is an estimate. Confirm with Seller Central › Revenue Calculator.', 'Nguồn: biểu phí FBA Amazon US 2026 (ngoài mùa cao điểm 15/1–14/10/2026; biểu phí 2027 từ 15/1/2027 tăng trung bình $0.19/unit), phụ phí nhiên liệu 3.5% từ 17/4/2026, phí placement và phí xử lý hoàn hàng 2026 cho hàng bulky, phí lưu kho hàng quá khổ $0.56 (T1–T9) / $1.40 (T10–T12) mỗi ft³. Phân hạng: Small bulky ≤ 37 × 28 × 20 in, Large bulky ≤ 59 × 33 × 33 in, đều ≤ 50 lb và dài + chu vi ≤ 130 in; trọng lượng tính phí = max(trọng lượng thật, trọng lượng quy đổi L×W×H ÷ 139). Phụ phí mùa cao điểm cho hàng bulky là ước tính. Xác nhận lại bằng Seller Central › Revenue Calculator.'), 'sub fnote')}`;
+}
+
+const VIEWS = { fba: viewFba, overview: viewBrief, kpi: viewBrief, sales: viewSales, profit: viewProfit, customers: viewCustomers, promos: viewPromos, listings: viewListings, ads: viewAds, quality: viewQuality, inventory: viewInventory };
 function render() {
   renderSidebar();
   const y = scrollY; $('#view').innerHTML = VIEWS[S.tab](); try { applySlides(); } catch (e) {} setTimeout(() => { try { enhancePlans(); } catch (e) {} }, 0); if (render.keep) scrollTo(0, y); render.keep = false; loadMedia();
@@ -2619,6 +2713,7 @@ $('#view').addEventListener('error', e => { const i = e.target; if (i.tagName ==
 $('#view').addEventListener('toggle', e => { const d = e.target; if (d.dataset && d.dataset.ld) S.open['ld' + d.dataset.ld] = d.open; }, true);
 $('#view').addEventListener('input', e => { if (e.target.matches('[data-sim]')) simUpdate(); const n = e.target.closest('[data-note]'); if (n) store2.set(n.dataset.note, n.value); });
 $('#view').addEventListener('change', e => { if (e.target.matches('[data-sim]')) { simUpdate(); return; } if (e.target.matches('[data-ro]')) { store2.set('lg-' + e.target.dataset.ro, Math.max(7, +e.target.value || 0)); rerender(); return; } if (e.target.matches('[data-bcmp]')) { S.bcmp = e.target.value; rerender(); return; } if (e.target.matches('[data-bq]')) { S.bq = e.target.value; rerender(); return; } if (e.target.matches('[data-bwk]')) { S.bwk = e.target.value; if (S.bwk2 && S.bwk2 < S.bwk) S.bwk2 = S.bwk; rerender(); return; } if (e.target.matches('[data-bwk2]')) { S.bwk2 = e.target.value; rerender(); return; } });
+$('#view').addEventListener('change', e => { const fi = e.target.closest('[data-fba]'); if (fi) { const x = store2.get('lg-fba', {}); x[fi.dataset.fba] = +fi.value; store2.set('lg-fba', x); rerender(); } });
 $('#view').addEventListener('change', e => { const ks = e.target.closest('[data-kpisel]'); if (ks) { S.kpiM = ks.value; rerender(); } });
 $('#view').addEventListener('click', e => {
   const cpi = e.target.closest('[data-copyid]'); if (cpi) { (navigator.clipboard ? navigator.clipboard.writeText(cpi.dataset.copyid) : Promise.reject()).then(() => { cpi.textContent = L('Copied ✓', 'Đã copy ✓'); }).catch(() => {}); return; }
@@ -2629,6 +2724,7 @@ $('#view').addEventListener('click', e => {
   const g = e.target.closest('[data-gran]'); if (g) { S.gran = g.dataset.gran; rerender(); return; }
   const am = e.target.closest('[data-adm]'); if (am) { S.adm = am.dataset.adm; rerender(); return; }
   const km = e.target.closest('[data-kpim]'); if (km) { if (km.dataset.kpim <= M.today.slice(0, 7)) { S.kpiM = km.dataset.kpim; S.bp = 'month'; } if (S.tab !== 'overview') setTab('overview'); else rerender(); return; }
+  if (e.target.closest('[data-fbareset]')) { store2.set('lg-fba', {}); rerender(); return; }
   if (e.target.closest('[data-simreset]')) { store2.set('lg-sim', { ads: 0, dep: 0, el: 1.5, vol: 0, rc: false }); rerender(); return; }
   const bp = e.target.closest('[data-bp]'); if (bp) { S.bp = bp.dataset.bp; rerender(); return; }
   const pc = e.target.closest('[data-pcm]'); if (pc) { S.pcm = pc.dataset.pcm; rerender(); return; }
