@@ -1375,7 +1375,7 @@ function renderSidebar() {
   const [f, t] = range();
   const presets = [['7d', '7D'], ['30d', '30D'], ['90d', '90D'], ['mtd', 'MTD'], ['qtd', 'QTD'], ['ytd', 'YTD'], ['all', 'All']];
   const ms = (k, lbl) => { const sel = S.f[k], opts = options(k); const txt = sel.size ? (sel.size === 1 ? (k === 'size' ? sizeLbl([...sel][0]) : [...sel][0]) : sel.size + ' selected') : 'All';
-    return `<details class="ms" data-ms="${k}"${S.open[k] ? ' open' : ''}><summary><span>${lbl}</span><em class="${sel.size ? '' : 'all'}">${esc(txt)}</em></summary><div class="ms-list">${sel.size ? `<button class="ms-clear" data-clear="${k}">Clear</button>` : ''}${opts.map(o => `<label><input type="checkbox" data-f="${k}" value="${esc(o.v)}"${sel.has(o.v) ? ' checked' : ''}><span>${esc(o.label)}</span><small>${o.n ? n0(o.n) : ''}</small></label>`).join('')}</div></details>`; };
+    return `<details class="ms" data-ms="${k}"${S.open[k] ? ' open' : ''}><summary><span>${lbl}</span><em class="${sel.size ? '' : 'all'}">${esc(txt)}</em></summary><div class="ms-list">${opts.length > 6 ? `<input class="ms-q" type="search" data-msq="${k}" placeholder="${esc(L('Search…', 'Tìm kiếm…'))}" value="${esc((S.msq = S.msq || {})[k] || '')}" autocomplete="off">` : ''}${sel.size ? `<button class="ms-clear" data-clear="${k}">Clear</button>` : ''}${opts.map(o => `<label data-mst="${esc((o.v + ' ' + o.label).toLowerCase())}"${((S.msq = S.msq || {})[k] || '') && !(o.v + ' ' + o.label).toLowerCase().includes(((S.msq = S.msq || {})[k] || '').toLowerCase().trim()) ? ' hidden' : ''}><input type="checkbox" data-f="${k}" value="${esc(o.v)}"${sel.has(o.v) ? ' checked' : ''}><span>${esc(o.label)}</span><small>${o.n ? n0(o.n) : ''}</small></label>`).join('')}</div></details>`; };
   const nOn = FILTER_KEYS.reduce((s, [k]) => s + S.f[k].size, 0) + (S.platform !== 'all');
   $('#filterCount').textContent = nOn || '';
   $('#sidebar').innerHTML = `
@@ -2605,9 +2605,11 @@ sb.addEventListener('click', e => {
   else if (b.dataset.clear) { S.f[b.dataset.clear].clear(); rerender(); }
   else if (b.dataset.act === 'reset') { FILTER_KEYS.forEach(([k]) => S.f[k].clear()); S.platform = 'all'; S.incTT = false; S.preset = '30d'; S.compare = true; rerender(); }
 });
+sb.addEventListener('input', e => { const q = e.target.closest('[data-msq]'); if (!q) return; const k = q.dataset.msq, v = q.value.toLowerCase().trim(); (S.msq = S.msq || {})[k] = q.value;
+  q.parentElement.querySelectorAll('label[data-mst]').forEach(l => { l.hidden = !!v && !l.dataset.mst.includes(v); }); });
 sb.addEventListener('change', e => {
   const el = e.target;
-  if (el.dataset.f) { const s = S.f[el.dataset.f]; el.checked ? s.add(el.value) : s.delete(el.value); S.open[el.dataset.f] = true; rerender(); }
+  if (el.dataset.f) { const s = S.f[el.dataset.f]; el.checked ? s.add(el.value) : s.delete(el.value); S.open[el.dataset.f] = true; rerender(); const qi = sb.querySelector(`[data-msq="${el.dataset.f}"]`); if (qi && qi.value) qi.focus(); }
   else if (el.id === 'dFrom' || el.id === 'dTo') { const f = $('#dFrom').value, t = $('#dTo').value; if (f && t) { S.preset = 'custom'; [S.from, S.to] = f <= t ? [f, t] : [t, f]; rerender(); } }
   else if (el.id === 'cmp') { S.compare = el.checked; rerender(); }
   else if (el.id === 'incTT') { S.incTT = el.checked; rerender(); }
