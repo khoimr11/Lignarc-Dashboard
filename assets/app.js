@@ -2583,7 +2583,7 @@ function briefText() {
 
 // ================= FBA plan (Vestra 3-tier cart, 5C8N): every Amazon FBA cost, price ladder, break-even =================
 // Rates: Amazon US 2026 FBA rate card (non-apparel, price ≥ $10, Jan 15 2026 → Jan 14 2027) + 3.5% fuel & logistics surcharge (Apr 17 2026).
-const FBA_DEF = { sku: '5C8N', L: 0, W: 0, H: 0, wt: 0, list: 79.99, disc: 15, cogs: 0, inbound: 2.5, place: 'partial', months: 1.5, retRate: 5, unsell: 30, tacos: 12, coupon: 0, refPromo: 1, peak: 0 };
+const FBA_DEF = { sku: '5C8N', route: 'direct', fob: 15.9, cont: 7295, cap: 483, usPort: 500, dray: 800, duty: 12.5, lab: 0.15, L: 0, W: 0, H: 0, wt: 0, list: 79.99, disc: 15, cogs: 0, inbound: 2.5, place: 'partial', months: 1.5, retRate: 5, unsell: 30, tacos: 12, coupon: 0, refPromo: 1, peak: 0 };
 function fbaTier(L, W, H, wt) {
   const d = [L, W, H].map(Number).sort((a, b) => b - a), g = d[0] + 2 * (d[1] + d[2]), dimW = Math.max(d[0], 0) * Math.max(d[1], 2) * Math.max(d[2], 2) / 139;
   if (d[0] <= 18 && d[1] <= 14 && d[2] <= 8 && wt <= 20) { const sw = Math.ceil(Math.max(wt, d[0] * d[1] * d[2] / 139) * 4) / 4; return { tier: 'Large standard', sw, dimW, g, d }; }
@@ -2621,13 +2621,20 @@ function fbaBep(x, t, withCogs) {
   const a = fbaUnit({ ...x, cogs: withCogs ? x.cogs : 0, unsell: withCogs ? x.unsell : 0 }, t, 100, 0), b = fbaUnit({ ...x, cogs: withCogs ? x.cogs : 0, unsell: withCogs ? x.unsell : 0 }, t, 200, 0);
   const slope = (b.total - a.total) / 100, fixed = a.total - slope * 100; return slope < 1 ? fixed / (1 - slope) : null;
 }
+// Landed cost VN → US: FOB + full-container freight split per unit + US port/customs + drayage + duty (+ MPF 0.3464% & HMF 0.125%) + FNSKU labels
+function fbaLanded(x) {
+  const cap = Math.max(1, x.cap || 1), duty = x.fob * x.duty / 100, fees = x.fob * 0.004714;
+  const rows = [['FOB (factory, HCMC port)', x.fob, 'factory price, loaded on board'], ['Ocean freight', x.cont / cap, `$${n0(x.cont)} per 40HC ÷ ${cap} units`], ['US port, customs broker, ISF, bond', x.usPort / cap, `$${n0(x.usPort)} per container`], ['Drayage port → ' + (x.route === 'direct' ? 'Amazon FC' : 'CastleGate'), x.dray / cap, `$${n0(x.dray)} per container`], ['Import duty', duty, `${x.duty}% of FOB value`], ['MPF + HMF', fees, '0.3464% + 0.125% of FOB value'], ['FNSKU labels at factory', x.route === 'direct' ? x.lab : 0, x.route === 'direct' ? 'Amazon no longer preps/labels FBA units (from Jan 1, 2026)' : 'not needed for CastleGate']];
+  return { rows, total: sum(rows, r => r[1]) };
+}
 function viewFba() {
   const saved = store2.get('lg-fba', {}), x = { ...FBA_DEF, ...saved }, sku = x.sku, lst = ((D.amz && D.amz.listings && D.amz.listings.rows) || []).find(r => r.sku === sku) || {};
   // package size: listing package dims → item dims + 1" → editable default
   const pd = lst.pkgDims, idm = lst.dims;
   if (!x.L) { if (pd) [x.L, x.W, x.H] = pd.slice(0, 3).map(v => Math.round(v * 10) / 10); else if (idm && idm[0]) [x.L, x.W, x.H] = idm.map(v => Math.round((+v || 0) + 1)); else [x.L, x.W, x.H] = [33, 18, 13]; }
   if (!x.wt) x.wt = +lst.pkgWeight || (+lst.weight ? +lst.weight + 2 : 22);
-  if (!x.cogs) x.cogs = Math.round((lastCogsG(sku) || 40.01) * 100) / 100;
+  const LC = fbaLanded(x);
+  if (x.route === 'direct') { x.cogs = Math.round(LC.total * 100) / 100; x.inbound = 0; } else if (!x.cogs) x.cogs = Math.round((lastCogsG(sku) || 40.01) * 100) / 100;
   const t = fbaTier(x.L, x.W, x.H, x.wt), u = fbaUnit(x, t, x.list, x.disc), mcf = (M.A && +M.A.amzMcf) || 20.85;
   const bepFull = fbaBep(x, t, true), bepCash = fbaBep(x, t, false), bepList = bepFull ? bepFull / (1 - x.disc / 100) : null;
   // MCF comparison at the same price: CastleGate Multichannel instead of FBA fee + inbound + placement + Amazon storage; returns not handled
@@ -2638,9 +2645,10 @@ function viewFba() {
   const inp = (k, l, step = 'any', suf = '', tip = '') => `<label class="fi"${tip ? ` data-tip="${esc(tip)}"` : ''}><span>${l}</span><div><input type="number" step="${step}" data-fba="${k}" value="${x[k]}">${suf ? `<em>${suf}</em>` : ''}</div></label>`;
   const sel = (k, l, opts) => `<label class="fi"><span>${l}</span><div><select data-fba="${k}">${opts.map(([v, n]) => `<option value="${v}"${String(x[k]) === String(v) ? ' selected' : ''}>${n}</option>`).join('')}</select></div></label>`;
   const inputs = `<div class="fba-in">
+    <div class="fg"><h4>${L('Route & landed cost', 'Tuyến hàng & giá vốn')}</h4>${sel('route', L('Route', 'Tuyến'), [['direct', L('New container VN → Amazon FBA', 'Container mới VN → kho FBA')], ['cg', L('Existing stock CastleGate → FBA', 'Hàng đang ở CastleGate → FBA')]])}${x.route === 'direct' ? inp('fob', 'FOB', '0.01', '$') + inp('cont', 'Ocean / 40HC', '1', '$', 'HCMC → US port, all-in ocean freight for one 40HC') + inp('cap', 'Units / 40HC', '1', 'pcs') + inp('usPort', 'US port & customs', '1', '$', 'terminal handling, customs broker, ISF, bond — per container') + inp('dray', 'Drayage → FC', '1', '$', 'truck from the port to the Amazon FC (or a transload warehouse), per container') + inp('duty', 'Duty', '0.1', '%', 'HTS 9403 MFN 0% + 12.5% Section 301 tier for Vietnam (Dec 2026); confirm with the broker') + inp('lab', 'Labels / unit', '0.01', '$') : ''}</div>
     <div class="fg"><h4>${L('Package (as shipped to Amazon)', 'Kiện hàng (khi gửi vào kho Amazon)')}</h4>${inp('L', 'Length', '0.1', 'in')}${inp('W', 'Width', '0.1', 'in')}${inp('H', 'Height', '0.1', 'in')}${inp('wt', 'Weight', '0.1', 'lb')}</div>
     <div class="fg"><h4>${L('Price', 'Giá bán')}</h4>${inp('list', 'List price', '0.01', '$')}${inp('disc', 'Price discount', '1', '%')}${sel('coupon', 'Discount type', [[0, L('Sale price (no fee)', 'Giảm giá trực tiếp (không phí)')], [1, L('Coupon (2.5% fee)', 'Coupon (phí 2.5%)')]])}${sel('refPromo', L('Referral ⅔ off', 'Giảm ⅔ phí giới thiệu'), [[1, L('Yes (current)', 'Có (hiện tại)')], [0, 'No']])}</div>
-    <div class="fg"><h4>${L('Costs', 'Chi phí')}</h4>${inp('cogs', 'COGS landed', '0.01', '$', 'FIFO landed cost of the current stock; 2nd Shipment DDP est. $40.01')}${inp('inbound', 'Inbound / unit', '0.01', '$', 'Freight from CastleGate NJ (or the port) to the Amazon FC, per unit')}${sel('place', 'Placement', [['optimized', 'Amazon-optimized ($0, ≥5 cartons/FC)'], ['partial', 'Partial split (2–3 FCs)'], ['minimal', 'Minimal split (1 FC)']])}${inp('months', 'Months in FBA', '0.5', 'mo')}</div>
+    <div class="fg"><h4>${L('Costs', 'Chi phí')}</h4>${x.route === 'direct' ? `<label class="fi"><span>COGS landed</span><div><b>${usd(x.cogs, 2)}</b></div></label>` : inp('cogs', 'COGS landed', '0.01', '$', 'FIFO landed cost of the current stock; 2nd Shipment DDP est. $40.01') + inp('inbound', 'Inbound / unit', '0.01', '$', 'Freight from CastleGate NJ to the Amazon FC, per unit')}${sel('place', 'Placement', [['optimized', 'Amazon-optimized ($0, ≥5 cartons/FC)'], ['partial', 'Partial split (2–3 FCs)'], ['minimal', 'Minimal split (1 FC)']])}${inp('months', 'Months in FBA', '0.5', 'mo')}</div>
     <div class="fg"><h4>${L('Risk & marketing', 'Rủi ro & marketing')}</h4>${inp('tacos', 'TACoS', '1', '%')}${inp('retRate', 'Return rate', '1', '%')}${inp('unsell', 'Unsellable returns', '5', '%')}${sel('peak', L('Season', 'Mùa'), [[0, 'Non-peak'], [1, 'Peak (Oct 15–Jan 14) ≈ +10%']])}</div>
     <button class="view-toggle" data-fbareset>${L('Reset to defaults', 'Về mặc định')}</button></div>`;
   const tiles = `<div class="grid g-kpi k3">
@@ -2666,6 +2674,7 @@ function viewFba() {
   return `${pageHead(L('FBA plan · Vestra 3-tier cart', 'Kế hoạch FBA · Kệ 3 tầng Vestra'), L(`${sku} · FOB $15.90 · Amazon US 2026 FBA rate card + 3.5% fuel surcharge · every input is editable and saved on this device`, `${sku} · FOB $15.90 · biểu phí FBA Amazon US 2026 + phụ phí nhiên liệu 3.5% · mọi thông số chỉnh được, lưu trên máy này`))}
   ${card(L('Inputs', 'Thông số'), pd ? L('Package size from the Amazon listing', 'Kích thước kiện lấy từ listing Amazon') : L('Package size not on the listing yet — estimate, replace with the real carton', 'Listing chưa có kích thước kiện — đang dùng ước tính, thay bằng số đo thùng thật'), inputs)}
   ${tiles}
+  ${x.route === 'direct' ? card(L('COGS deep-dive · VN → Amazon FBA', 'Phân tích giá vốn · VN → kho FBA'), L(`One full 40HC of ${x.cap} carts, shipped straight to Amazon`, `1 container 40HC đầy ${x.cap} kệ, đi thẳng vào kho Amazon`), `<table class="tbl fba-brk"><thead><tr><th>${L('Per unit', 'Mỗi unit')}</th><th class="num">USD</th><th class="num">% COGS</th><th>${L('How', 'Cách tính')}</th></tr></thead><tbody>${LC.rows.map(([k, v, h]) => `<tr><td>${k}</td><td class="num">${usd(v, 2)}</td><td class="num">${pct(v / LC.total, 1)}</td><td class="sub">${esc(h)}</td></tr>`).join('')}<tr class="b"><td>COGS landed at Amazon</td><td class="num">${usd(LC.total, 2)}</td><td class="num">100%</td><td class="sub">${L(`vs 2nd Shipment plan $40.01 (CastleGate, 25% duty, $9,725/container): ${usd(LC.total - 40.01, 2)}`, `so với kế hoạch 2nd Shipment $40.01 (CastleGate, thuế 25%, $9,725/container): ${usd(LC.total - 40.01, 2)}`)}</td></tr></tbody></table>`) : ''}
   <div class="grid g-2">
     ${card(L('Cost per unit (FBA)', 'Chi phí mỗi unit (FBA)'), L('Every Amazon cost at the current inputs', 'Toàn bộ chi phí Amazon theo thông số hiện tại'), brk)}
     ${card(L('Plan to push the stock', 'Kế hoạch đẩy hàng'), L('Built from the inputs and live sales', 'Tính từ thông số và số bán thực tế'), NT('ol', plan.map(p => `<li>${p}</li>`).join(''), 'fba-plan'))}
@@ -2713,7 +2722,7 @@ $('#view').addEventListener('error', e => { const i = e.target; if (i.tagName ==
 $('#view').addEventListener('toggle', e => { const d = e.target; if (d.dataset && d.dataset.ld) S.open['ld' + d.dataset.ld] = d.open; }, true);
 $('#view').addEventListener('input', e => { if (e.target.matches('[data-sim]')) simUpdate(); const n = e.target.closest('[data-note]'); if (n) store2.set(n.dataset.note, n.value); });
 $('#view').addEventListener('change', e => { if (e.target.matches('[data-sim]')) { simUpdate(); return; } if (e.target.matches('[data-ro]')) { store2.set('lg-' + e.target.dataset.ro, Math.max(7, +e.target.value || 0)); rerender(); return; } if (e.target.matches('[data-bcmp]')) { S.bcmp = e.target.value; rerender(); return; } if (e.target.matches('[data-bq]')) { S.bq = e.target.value; rerender(); return; } if (e.target.matches('[data-bwk]')) { S.bwk = e.target.value; if (S.bwk2 && S.bwk2 < S.bwk) S.bwk2 = S.bwk; rerender(); return; } if (e.target.matches('[data-bwk2]')) { S.bwk2 = e.target.value; rerender(); return; } });
-$('#view').addEventListener('change', e => { const fi = e.target.closest('[data-fba]'); if (fi) { const x = store2.get('lg-fba', {}); x[fi.dataset.fba] = +fi.value; store2.set('lg-fba', x); rerender(); } });
+$('#view').addEventListener('change', e => { const fi = e.target.closest('[data-fba]'); if (fi) { const x = store2.get('lg-fba', {}); x[fi.dataset.fba] = isNaN(+fi.value) ? fi.value : +fi.value; store2.set('lg-fba', x); rerender(); } });
 $('#view').addEventListener('change', e => { const ks = e.target.closest('[data-kpisel]'); if (ks) { S.kpiM = ks.value; rerender(); } });
 $('#view').addEventListener('click', e => {
   const cpi = e.target.closest('[data-copyid]'); if (cpi) { (navigator.clipboard ? navigator.clipboard.writeText(cpi.dataset.copyid) : Promise.reject()).then(() => { cpi.textContent = L('Copied ✓', 'Đã copy ✓'); }).catch(() => {}); return; }
