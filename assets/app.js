@@ -2712,7 +2712,7 @@ function viewFba() {
     [L('Duty change', 'Thuế thay đổi'), L('any time', 'bất kỳ lúc nào'), L(`every 10 pts = ${U2(x.fob * 0.1)} per cart`, `mỗi 10 điểm % = ${U2(x.fob * 0.1)}/kệ`)],
     [L('Not SIPP-certified', 'Không đạt SIPP'), L('at inbound', 'khi nhập kho'), L('~+$1–1.5 FBA fee', '~+$1–1.5 phí FBA')],
   ].map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td></tr>`).join('')}</tbody></table></div>`;
-  return `${pageHead(L('FBA plan · Vestra 3-tier cart', 'Kế hoạch FBA · Kệ 3 tầng Vestra'), L(`${sku} · ASIN B0HJQQ3MY4 · Amazon US 2026 FBA rate card + 3.5% fuel surcharge · inputs editable, saved on this device`, `${sku} · ASIN B0HJQQ3MY4 · biểu phí FBA Amazon US 2026 + phụ phí nhiên liệu 3.5% · thông số chỉnh được, lưu trên máy này`))}<div data-notr>
+  return `${pageHead(L('FBA plan · Vestra 3-tier cart', 'Kế hoạch FBA · Kệ 3 tầng Vestra'), L(`${sku} · ASIN B0HJQQ3MY4 · Amazon US 2026 FBA rate card + 3.5% fuel surcharge · inputs editable, saved on this device`, `${sku} · ASIN B0HJQQ3MY4 · biểu phí FBA Amazon US 2026 + phụ phí nhiên liệu 3.5% · thông số chỉnh được, lưu trên máy này`))}<div class="fba-wrap" data-notr>
   ${hero}
   ${card(L('Assumptions', 'Thông số giả định'), pd ? L('Package size from the Amazon listing', 'Kích thước kiện lấy từ listing Amazon') : L('Package size is an estimate — replace it with the measured carton', 'Kích thước thùng đang là ước tính — thay bằng số đo thùng thật'), inputs, { cls: 'fba-inputs' })}
   ${card(L('Where each dollar of the sale goes', 'Mỗi đồng giá bán đi đâu'), L('Net price → every cost → profit, per cart', 'Giá thực nhận → từng khoản chi phí → lãi/lỗ, mỗi kệ'), wf)}
