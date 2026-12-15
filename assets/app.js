@@ -2676,8 +2676,21 @@ function viewFba() {
   const HS = []; for (let h = 4; h <= 18; h++) HS.push(h);
   const cliff = lines(HS.map(h => h + ' in'), [{ name: L('FBA fee / unit', 'Phí FBA / kệ'), vals: HS.map(h => +fbaFeeOf(fbaTier(t.d[0], t.d[1], h, x.wt), x.peak).toFixed(2)), color: C[0] }, { name: L('Multichannel (CastleGate) / unit', 'Multichannel (CastleGate) / kệ'), vals: HS.map(() => +mcfFee.toFixed(2)), color: C[2], dash: true }], { fmt: U2, h: 260, w: CW('half'), area: false });
   // profit as price moves
-  const NP = []; for (let v = 50; v <= 110; v += 5) NP.push(v);
-  const curve = lines(NP.map(v => '$' + v), [{ name: L('Profit / unit', 'Lãi / kệ'), vals: NP.map(v => +fbaUnit(x, t, v, 0).profit.toFixed(2)), color: C[0] }, { name: L('Profit if ads paused', 'Lãi nếu tắt quảng cáo'), vals: NP.map(v => +fbaUnit({ ...x, tacos: 0 }, t, v, 0).profit.toFixed(2)), color: C[1], dash: true }, { name: L('Cash after Amazon (COGS already paid)', 'Tiền còn lại (giá vốn đã chi)'), vals: NP.map(v => +fbaUnit({ ...x, cogs: 0, unsell: 0 }, t, v, 0).profit.toFixed(2)), color: C[2], dash: true }], { fmt: U2, h: 260, w: CW('half'), area: false });
+  // price map: where the net price sits between the clearance floor and break-even
+  const bepNoAds = fbaBep({ ...x, tacos: 0 }, t, true), pts = [bepCash, bepNoAds, bepFull, u.net].filter(v => v != null);
+  const lo = Math.floor((Math.min(...pts) - 10) / 10) * 10, hi = Math.ceil((Math.max(...pts) + 10) / 10) * 10, P = v => Math.max(0, Math.min(100, (v - lo) / (hi - lo) * 100));
+  const zone = (a, b, cls) => `<i class="pm-z ${cls}" style="left:${P(a)}%;width:${Math.max(0, P(b) - P(a))}%"></i>`;
+  const mark = (v, lbl, cls, up) => `<div class="pm-m ${cls}${up ? ' up' : ''}" style="left:${P(v)}%"><b>${U2(v)}</b><span>${lbl}</span></div>`;
+  const ticks = []; for (let v = lo; v <= hi; v += (hi - lo > 80 ? 20 : 10)) ticks.push(`<em style="left:${P(v)}%">$${v}</em>`);
+  const curve = `<div class="pmap"><div class="pm-track">${zone(lo, bepCash, 'red')}${zone(bepCash, bepFull, 'amber')}${zone(bepFull, hi, 'green')}${mark(u.net, L('Today', 'Giá hiện tại'), 'now', true)}${mark(bepFull, L('Break-even', 'Hòa vốn'), 'bep')}${mark(bepCash, L('Cash floor', 'Sàn tiền mặt'), 'floor')}</div><div class="pm-ticks">${ticks.join('')}</div></div>
+    <div class="pm-legend">
+      <div><i class="red"></i><p><b>${L(`Below ${U2(bepCash)}`, `Dưới ${U2(bepCash)}`)}</b> — ${L('each sale does not even cover Amazon fees and ads: we pay money on top of losing the cart.', 'mỗi đơn bán ra không đủ trả phí Amazon và quảng cáo: mất kệ mà còn bù thêm tiền.')}</p></div>
+      <div><i class="amber"></i><p><b>${U2(bepCash)} – ${U2(bepFull)}</b> — ${L('Amazon fees are covered and part of the purchase cost comes back, but each cart is still a loss. Only for clearing stock already bought.', 'đủ trả phí Amazon và thu về một phần tiền hàng, nhưng mỗi kệ vẫn lỗ. Chỉ dùng để xả hàng đã nhập.')}</p></div>
+      <div><i class="green"></i><p><b>${L(`From ${U2(bepFull)}`, `Từ ${U2(bepFull)}`)}</b> — ${L('profit after every cost, including the purchase cost.', 'có lãi sau khi trừ mọi chi phí, kể cả tiền hàng.')}</p></div>
+      <p class="sub">${L(`Prices are net (after discount). Pausing ads lowers break-even to ${U2(bepNoAds)}.`, `Giá ở đây là giá thực nhận (sau giảm giá). Tắt quảng cáo thì điểm hòa vốn giảm còn ${U2(bepNoAds)}.`)}</p>
+    </div>`;
+  // where the carton jumps to Extra-large
+  const xlH = HS.find(h => fbaTier(t.d[0], t.d[1], h, x.wt).tier === 'Extra-large');
   const pill = (k, v, s2, cls = '') => `<div class="fba-pill ${cls}"><span>${k}</span><b>${v}</b>${s2 ? `<small>${s2}</small>` : ''}</div>`;
   const hero = `<section class="card glass fba-hero v-${verdict}"><div class="fh-main"><span class="fh-lbl">${L('Profit per cart sold via FBA', 'Lãi mỗi kệ bán qua FBA')}</span><b class="fh-num">${U2(u.profit)}</b><span class="fh-sub">${L(`at ${U2(x.list)} − ${x.disc}% = ${U2(u.net)} net · margin ${pct(u.margin, 1)}`, `ở giá ${U2(x.list)} − ${x.disc}% = ${U2(u.net)} thực nhận · biên ${pct(u.margin, 1)}`)}</span>
     <p class="fh-verdict">${verdict === 'loss' ? L(`<b>Not break-even.</b> Needs ${U2(bepFull)} net (list ${U2(bepList)} at ${x.disc}% off). Below ${U2(bepCash)} net every sale also loses cash.`, `<b>Chưa hòa vốn.</b> Cần ${U2(bepFull)} thực nhận (niêm yết ${U2(bepList)} khi giảm ${x.disc}%). Dưới ${U2(bepCash)} thực nhận thì mỗi đơn còn mất tiền mặt.`) : L(`<b>Break-even or better.</b> Break-even net ${U2(bepFull)}; room of ${U2(u.net - bepFull)} per cart.`, `<b>Đã hòa vốn trở lên.</b> Giá hòa vốn ${U2(bepFull)}; còn dư ${U2(u.net - bepFull)} mỗi kệ.`)}</p></div>
@@ -2717,8 +2730,8 @@ function viewFba() {
   ${card(L('Assumptions', 'Thông số giả định'), pd ? L('Package size from the Amazon listing', 'Kích thước kiện lấy từ listing Amazon') : L('Package size is an estimate — replace it with the measured carton', 'Kích thước thùng đang là ước tính — thay bằng số đo thùng thật'), inputs, { cls: 'fba-inputs' })}
   ${card(L('Where each dollar of the sale goes', 'Mỗi đồng giá bán đi đâu'), L('Net price → every cost → profit, per cart', 'Giá thực nhận → từng khoản chi phí → lãi/lỗ, mỗi kệ'), wf)}
   <div class="grid g-2">
-    ${card(L('The size cliff', 'Bậc thang kích thước'), L(`FBA fee as the carton gets thicker (${nf1.format(t.d[0])} × ${nf1.format(t.d[1])} in, ${x.wt} lb). Crossing 50 lb billed weight jumps to Extra-large.`, `Phí FBA khi thùng dày dần (${nf1.format(t.d[0])} × ${nf1.format(t.d[1])} in, ${x.wt} lb). Vượt 50 lb tính phí là nhảy lên Extra-large.`), cliff)}
-    ${card(L('Profit vs net price', 'Lãi theo giá thực nhận'), L('Where each line crosses $0 is the break-even price', 'Điểm mỗi đường cắt $0 là giá hòa vốn'), curve)}
+    ${card(L('The size cliff', 'Bậc thang kích thước'), L(`Carton ${nf1.format(t.d[0])} × ${nf1.format(t.d[1])} in, ${x.wt} lb: FBA fee by carton height.${xlH ? ` From ${xlH} in it becomes Extra-large.` : ''} Today ${nf1.format(t.d[2])} in → ${U2(u.fba)} vs Multichannel ${U2(mcfFee)}.`, `Thùng ${nf1.format(t.d[0])} × ${nf1.format(t.d[1])} in, ${x.wt} lb: phí FBA theo chiều cao thùng.${xlH ? ` Từ ${xlH} in trở lên bị tính Extra-large.` : ''} Hiện tại ${nf1.format(t.d[2])} in → ${U2(u.fba)}, so với Multichannel ${U2(mcfFee)}.`), cliff)}
+    ${card(L('Price map', 'Bản đồ giá'), L(`Where today's net price ${U2(u.net)} sits`, `Giá thực nhận hiện tại ${U2(u.net)} đang nằm ở đâu`), curve)}
   </div>
   <div class="grid g-2">
     ${card(L('COGS landed at Amazon', 'Giá vốn về tới kho Amazon'), x.route === 'direct' ? L(`One full 40HC of ${x.cap} carts, straight to FBA · vs 2nd Shipment plan $40.01: ${U2(LC.total - 40.01)}`, `1 container 40HC đầy ${x.cap} kệ, đi thẳng FBA · so với kế hoạch 2nd Shipment $40.01: ${U2(LC.total - 40.01)}`) : '', lcDonut + cogsExp)}

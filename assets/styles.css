@@ -787,3 +787,24 @@ details.ev>summary .b>div::after{content:'＋';margin-left:8px;color:var(--muted
 .fba-in{display:block;columns:4 250px;column-gap:14px}
 .fba-in .fg{break-inside:avoid;margin-bottom:14px}
 .fba-in>.view-toggle{display:inline-block}
+/* FBA price map */
+.pmap{padding:46px 8px 0;margin-top:6px}
+.pm-track{position:relative;height:18px;border-radius:9px;background:var(--line)}
+.pm-z{position:absolute;top:0;bottom:0}
+.pm-z.red{background:color-mix(in srgb,var(--crit) 55%,transparent);border-radius:9px 0 0 9px}
+.pm-z.amber{background:color-mix(in srgb,var(--warn) 60%,transparent)}
+.pm-z.green{background:color-mix(in srgb,var(--good) 55%,transparent);border-radius:0 9px 9px 0}
+.pm-m{position:absolute;top:22px;transform:translateX(-50%);display:grid;justify-items:center;font-size:11.5px;line-height:1.25;white-space:nowrap;color:var(--muted)}
+.pm-m::before{content:'';position:absolute;top:-26px;left:50%;width:2px;height:22px;background:var(--ink);opacity:.55;transform:translateX(-50%)}
+.pm-m b{color:var(--ink);font-size:13px}
+.pm-m.up{top:auto;bottom:24px}
+.pm-m.up::before{top:auto;bottom:-24px;height:24px;width:3px;opacity:1}
+.pm-m.now b{font-size:15px}
+.pm-ticks{position:relative;height:16px;margin-top:44px;border-top:1px dashed var(--line)}
+.pm-ticks em{position:absolute;top:2px;transform:translateX(-50%);font-style:normal;font-size:11px;color:var(--muted)}
+.pm-legend{display:grid;gap:8px;margin-top:14px}
+.pm-legend>div{display:grid;grid-template-columns:14px 1fr;gap:10px;align-items:start}
+.pm-legend i{width:14px;height:14px;border-radius:4px;margin-top:3px}
+.pm-legend i.red{background:color-mix(in srgb,var(--crit) 55%,transparent)}.pm-legend i.amber{background:color-mix(in srgb,var(--warn) 60%,transparent)}.pm-legend i.green{background:color-mix(in srgb,var(--good) 55%,transparent)}
+.pm-legend p{margin:0;font-size:13px;line-height:1.5}
+.pm-legend .sub{color:var(--muted);font-size:12px}
