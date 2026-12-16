@@ -2880,6 +2880,9 @@ function viewSummary0() {
   const chan = `<div class="sm-chan">${[['Wayfair', wf, C[0]], ['Amazon', az, C[1]]].map(([n, x, col]) => `<div class="sm-ch"><div class="sm-ch-h"><i style="background:${col}"></i><b>${n}</b><span>${pct(x.net / totN)} NMV</span></div><div class="sm-ch-bar"><i style="width:${(x.net / totN * 100).toFixed(1)}%;background:${col}"></i></div><div class="sm-ch-k"><div><span>NMV</span><b>${usd(x.net)}</b></div><div><span>${L('Profit', 'Lợi nhuận')}</span><b class="${x.profit < 0 ? 'neg' : 'pos'}">${usd(x.profit)}</b></div><div><span>${L('Margin', 'Biên')}</span><b>${pct(x.margin, 1)}</b></div><div><span>${L('Qty', 'SL')}</span><b>${n0(x.units)}</b></div></div></div>`).join('')}</div>`;
   // ---- SKUs in the period: profit after ads
   const skus = [...groupBy(P0.ps, x => x.part)].map(([part, xs]) => { const g = agg(xs), ad = (P0.ad.byPart || {})[part] || 0; return { part, units: g.units, net: g.net, after: g.gp - ad, mA: g.rev ? (g.gp - ad) / g.rev : null }; }).sort((x, y) => y.after - x.after);
+  const tmOf = (key, lblF) => { const g = [...groupBy(P0.ps, key)].map(([k, xs]) => { const ag = agg(xs); return { k, v: ag.net, u: ag.units, rev: ag.rev }; }).filter(r => r.v > 0), mxv = Math.max(1, ...g.map(r => r.v)), tv = sum(g, r => r.v) || 1;
+    return treemap(g.map(r => ({ label: lblF(r.k), v: r.v, color: `color-mix(in srgb, ${C[0]} ${Math.round(28 + 72 * r.v / mxv)}%, #d9cfc7)`, tip: tipRows(lblF(r.k), [['NMV', usd(r.v)], [L('Share', 'Tỷ trọng'), pct(r.v / tv, 1)], ['Revenue', usd(r.rev)], [L('Qty', 'SL'), n0(r.u)]]) })), { w: CW('half'), h: 300 }); };
+  const tmSku = tmOf(x => x.part, k => k), tmCol = tmOf(x => x.col || 'Other', k => k === 'Other' ? L('No collection', 'Không thuộc collection') : k);
   const pick = [...skus.filter(r => r.after > 0).slice(0, 5), ...skus.filter(r => r.after < 0).slice(-3)], mx = Math.max(1, ...pick.map(r => Math.abs(r.after)));
   const skuBars = pick.length ? `<div class="sm-sku">${pick.map(r => `<div class="sm-sk"><span class="p" data-tip="${esc(tipRows(r.part, [[L('Qty', 'SL'), n0(r.units)], ['NMV', usd(r.net)], [L('Profit after ads', 'Lãi sau QC'), usd(r.after)], [L('Margin', 'Biên'), pct(r.mA, 1)]]))}">${esc(r.part)}</span><div class="sm-sk-t"><i class="${r.after < 0 ? 'neg' : 'pos'}" style="width:${(Math.abs(r.after) / mx * 100).toFixed(1)}%"></i></div><b class="${r.after < 0 ? 'neg' : ''}">${usd(r.after)}</b></div>`).join('')}</div>` : `<div class="empty">${L('No sales in this period', 'Không có đơn trong kỳ này')}</div>`;
   // ---- stock (always today)
@@ -2939,7 +2942,10 @@ function viewSummary0() {
     ${card(L('By channel', 'Theo kênh'), L('Share of NMV and profit in the period', 'Tỷ trọng NMV và lợi nhuận trong kỳ'), chan)}
   </div>
   <div class="grid g-2">
-    ${card(L('SKUs: who earns, who loses', 'SKU: mã nào lãi, mã nào lỗ'), L('Profit after ads in the period', 'Lãi sau quảng cáo trong kỳ'), skuBars)}
+    ${card(L('Market share by SKU', 'Tỷ trọng theo SKU'), L('Box size = NMV in the period · darker = bigger', 'Ô càng lớn và càng đậm = NMV trong kỳ càng cao'), tmSku)}
+    ${card(L('Market share by collection', 'Tỷ trọng theo collection'), L('Box size = NMV in the period · darker = bigger', 'Ô càng lớn và càng đậm = NMV trong kỳ càng cao'), tmCol)}
+  </div>
+  <div class="grid g-1">
     ${card(L('What sold: product type & size', 'Bán gì: loại sản phẩm & kích thước'), L('Share of units sold in the period', 'Tỷ trọng số lượng bán trong kỳ'), `<div class="sm-donuts"><div><h4>${L('Product type', 'Loại sản phẩm')}</h4>${donut([...groupBy(P0.ps, x => x.type || 'Other')].map(([k, xs]) => ({ label: k, v: sum(xs, x => x.qty) })), { center: n0(a.units), sub: L('units', 'sản phẩm'), max: 5 })}</div><div><h4>${L('Size', 'Kích thước')}</h4>${donut([...groupBy(P0.ps, x => sizeLbl(x.size))].map(([k, xs]) => ({ label: k, v: sum(xs, x => x.qty) })), { center: n0(a.units), sub: L('units', 'sản phẩm'), max: 5 })}</div></div>`)}
   </div>
   <div class="${mode === 'month' ? 'sm-long' : ''}">${salesCard}</div>
