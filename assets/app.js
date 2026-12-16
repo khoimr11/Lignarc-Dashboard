@@ -2908,7 +2908,7 @@ function viewSummary0() {
     if (notes.length) { ln.push(''); ln.push(L('Notes:', 'Cần lưu ý:')); for (const [, tx] of notes.slice(0, 5)) ln.push('- ' + tx.replace(/<[^>]+>/g, '')); }
     ln.push(''); ln.push('Dashboard: ' + location.origin + location.pathname + '#summary'); SUMTXT = ln.join('\n'); }
   const modeBtns = [['day', L('Day', 'Ngày')], ['week', L('Week', 'Tuần')], ['month', L('Month', 'Tháng')]].map(([k, l]) => `<button class="${mode === k ? 'on' : ''}" data-smmode="${k}">${l}</button>`).join('');
-  const bar = `<div class="sm-export glass"><div class="sm-seg">${modeBtns}</div><select id="smVal" class="sm-sel">${R.opts.map(([v, l]) => `<option value="${v}"${v === R.v ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select><span class="sm-sp"></span><button class="view-toggle" data-act="sumPng">${L('Image (PNG)', 'Tải ảnh (PNG)')}</button><button class="view-toggle" data-act="pdf">PDF</button><button class="view-toggle" data-act="sumCopy">${L('Copy text for email / Zalo', 'Copy nội dung gửi email / Zalo')}</button></div>`;
+  const bar = `<div class="sm-export glass"><div class="sm-seg">${modeBtns}</div><select id="smVal" class="sm-sel">${R.opts.map(([v, l]) => `<option value="${v}"${v === R.v ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select><span class="sm-sp"></span><button class="view-toggle" data-act="sumPng">${L('Image (PNG)', 'Tải ảnh (PNG)')}</button><button class="view-toggle" data-act="sumPdf">${L('PDF (as on screen)', 'Tải PDF (như trên dash)')}</button><button class="view-toggle" data-act="sumCopy">${L('Copy text for email / Zalo', 'Copy nội dung gửi email / Zalo')}</button></div>`;
   const salesCard = card(L(`Sales detail · ${R.lbl}`, `Chi tiết bán hàng · ${R.lbl}`), L('By day, SKU and channel · Revenue = list value, NMV = what the channel actually pays', 'Theo ngày, SKU và kênh · Revenue = doanh thu theo giá bán, NMV = tiền thực nhận từ kênh'), salesTbl);
   return `${pageHead(L('BOD Summary', 'Tóm tắt cho BOD'), L(`${R.lbl} vs ${cmpL} · all channels · US Pacific days`, `${R.lbl} so với ${cmpL} · tất cả kênh · theo ngày giờ Mỹ (LA)`))}
   ${bar}
@@ -2924,9 +2924,8 @@ function viewSummary0() {
     ${card(L('SKUs: who earns, who loses', 'SKU: mã nào lãi, mã nào lỗ'), L('Profit after ads in the period', 'Lãi sau quảng cáo trong kỳ'), skuBars)}
     ${card(L('Stock & inbound', 'Tồn kho & hàng đang về'), L('CastleGate sellable stock today', 'Tồn bán được tại CastleGate hôm nay'), stock)}
   </div>
-  ${mode !== 'month' ? salesCard : ''}
-  </div>
-  ${mode === 'month' ? salesCard : ''}`;
+  <div class="${mode === 'month' ? 'sm-long' : ''}">${salesCard}</div>
+  </div>`;
 }
 
 
@@ -2990,10 +2989,15 @@ $('#view').addEventListener('click', e => {
   const go = e.target.closest('[data-goto]'); if (go) { setTab(go.dataset.goto); return; }
   const smm = e.target.closest('[data-smmode]'); if (smm) { S.sm = { mode: smm.dataset.smmode, v: null }; rerender(); return; }
   const b = e.target.closest('[data-act]'); if (b) { if (b.dataset.act === 'kpiAll') S.kpiAll = !S.kpiAll; if (b.dataset.act === 'present') { S.present = !S.present; S.slide = 0; if (S.present && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {}); else if (!S.present && document.fullscreenElement) document.exitFullscreen().catch(() => {}); } if (b.dataset.act === 'pdf') { document.body.classList.add('printing'); $$('#view details').forEach(d => d.open = true); setTimeout(() => { print(); document.body.classList.remove('printing'); }, 300); return; } if (b.dataset.act === 'sumCopy') { (navigator.clipboard ? navigator.clipboard.writeText(SUMTXT) : Promise.reject()).then(() => { b.textContent = L('Copied ✓', 'Đã copy ✓'); }).catch(() => prompt('Copy', SUMTXT)); return; }
-    if (b.dataset.act === 'sumPng') { const el = document.getElementById('smSnap'); if (!el) return; const lbl = b.textContent; b.textContent = L('Preparing…', 'Đang tạo ảnh…');
-      const go = () => { document.body.classList.add('snap'); const bg = getComputedStyle(document.body).backgroundColor || '#f4efe9';
-        setTimeout(() => window.htmlToImage.toPng(el, { pixelRatio: 2, backgroundColor: bg, cacheBust: true, style: { animation: 'none', transition: 'none' } }).then(url => { const a = document.createElement('a'); a.download = `Lignarc_BOD_${M.today}.png`; a.href = url; a.click(); }).catch(er => console.error('[png]', er)).finally(() => { b.textContent = lbl; document.body.classList.remove('snap'); }), 60); };
-      if (window.htmlToImage) go(); else { const sc = document.createElement('script'); sc.src = 'assets/html-to-image.js'; sc.onload = go; sc.onerror = () => { b.textContent = lbl; }; document.head.appendChild(sc); } return; }
+    if (b.dataset.act === 'sumPng' || b.dataset.act === 'sumPdf') { const el = document.getElementById('smSnap'); if (!el) return; const lbl = b.textContent, isPdf = b.dataset.act === 'sumPdf'; b.textContent = L('Preparing…', 'Đang tạo…');
+      const need = ['assets/html-to-image.js', ...(isPdf ? ['assets/jspdf.umd.min.js'] : [])].filter(u => !(u.includes('html-to') ? window.htmlToImage : window.jspdf));
+      const load = u => new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = u; sc.onload = ok; sc.onerror = no; document.head.appendChild(sc); });
+      Promise.all(need.map(load)).then(() => { document.body.classList.add('snap'); if (isPdf) document.body.classList.add('snap-pdf'); return new Promise(r => setTimeout(r, 80)); })
+        .then(() => window.htmlToImage[isPdf ? 'toJpeg' : 'toPng'](el, { pixelRatio: 2, quality: 0.9, backgroundColor: getComputedStyle(document.body).backgroundColor || '#f4efe9', cacheBust: true }))
+        .then(url => { const name = `Lignarc_BOD_${(S.sm && S.sm.v) || M.today}`;
+          if (!isPdf) { const a = document.createElement('a'); a.download = name + '.png'; a.href = url; a.click(); return; }
+          return new Promise(r => { const im = new Image(); im.onload = () => { const W = 794, H = Math.round(im.height * W / im.width), pdf = new window.jspdf.jsPDF({ orientation: 'p', unit: 'pt', format: [W, H] }); pdf.addImage(url, 'JPEG', 0, 0, W, H, undefined, 'FAST'); pdf.save(name + '.pdf'); r(); }; im.src = url; }); })
+        .catch(er => console.error('[export]', er)).finally(() => { b.textContent = lbl; document.body.classList.remove('snap', 'snap-pdf'); }); return; }
     if (b.dataset.act === 'copyBrief') { const tx = briefText(); (navigator.clipboard ? navigator.clipboard.writeText(tx) : Promise.reject()).then(() => { b.textContent = L('Copied ✓', 'Đã copy ✓'); }).catch(() => prompt('Copy', tx)); return; } if (b.dataset.act === 'hideZero') S.hideZero = !S.hideZero; if (b.dataset.act === 'stAll') S.stAll = !S.stAll; rerender(); return; }
   const c = e.target.closest('[data-unchip]'); if (c) { const k = c.dataset.unchip; if (k === 'platform') S.platform = 'all'; else if (k === 'tt') S.incTT = false; else S.f[k].delete(c.dataset.v); rerender(); }
 });
