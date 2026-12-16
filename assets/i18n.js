@@ -59,8 +59,8 @@
   // nav: Vietnamese long label on desktop, short label in the phone tab bar
   const NAV = { summary: ['Tóm tắt BOD', 'BOD'], overview: ['Báo cáo điều hành', 'Báo cáo'], kpi: ['Báo cáo điều hành', 'Báo cáo'], sales: ['Doanh số', 'Bán'], profit: ['Lợi nhuận', 'Lãi'], customers: ['Khách hàng', 'Khách'], promos: ['Khuyến mãi', 'KM'], listings: ['Listing', 'Listing'], ads: ['Quảng cáo', 'QC'], quality: ['Sự cố & Hoàn', 'Sự cố'], inventory: ['Tồn kho & PO', 'Kho'], fba: ['FBA', 'FBA'] };
   function nav(vi) { document.querySelectorAll('.tabs button[data-tab]').forEach(b => { const v = NAV[b.dataset.tab]; if (!v) return;
-    if (vi) { if (b.dataset.en == null) b.dataset.en = [...b.querySelectorAll('span')].map(x => x.outerHTML).join(''); b.querySelectorAll('span').forEach(x => x.remove()); b.insertAdjacentHTML('beforeend', `<span class="l" data-notr>${v[0]}</span><span class="s" data-notr>${v[1]}</span>`); }
-    else if (b.dataset.en != null) { b.querySelectorAll('span').forEach(x => x.remove()); b.insertAdjacentHTML('beforeend', b.dataset.en); delete b.dataset.en; } }); }
+    if (vi) { if (b.dataset.en == null) b.dataset.en = [...b.querySelectorAll('span')].map(x => x.outerHTML).join(''); b.querySelectorAll('span').forEach(x => x.remove()); b.insertAdjacentHTML('beforeend', `<span class="l" data-notr>${v[0]}</span><span class="s" data-notr>${v[1]}</span>`); if (b.dataset.ttl == null) b.dataset.ttl = b.title || ''; b.title = v[0]; }
+    else if (b.dataset.en != null) { b.querySelectorAll('span').forEach(x => x.remove()); b.insertAdjacentHTML('beforeend', b.dataset.en); delete b.dataset.en; if (b.dataset.ttl != null) { b.title = b.dataset.ttl; delete b.dataset.ttl; } } }); }
   let queued = false;
   const mo = new MutationObserver(() => { if (lang !== 'vi' || queued) return; queued = true; requestAnimationFrame(() => { queued = false; mo.disconnect(); apply(document.body); observe(); }); });
   const observe = () => mo.observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ATTRS });
