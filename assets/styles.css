@@ -920,12 +920,15 @@ body.snap:not(.snap-pdf) #smSnap .sm-long{display:none}
 body.snap #smSnap .tbl-wrap{max-height:none!important;overflow:visible!important}
 body.snap #smSnap .sm-sales table{width:100%;font-size:12px}body.snap #smSnap .sm-sales th,body.snap #smSnap .sm-sales td{padding:7px 8px}
 .sm-sales{max-height:none}
-/* daily units table */
-.sm-daily{max-height:420px}
-.sm-daily table{font-size:13px}.sm-daily th,.sm-daily td{padding:6px 10px}
-.sm-daily tr.zero td{color:var(--muted)}
-.sm-daily .bar-c{width:38%;min-width:120px}
-.sm-daily .db{display:flex;height:10px;border-radius:5px;background:color-mix(in srgb,var(--ink) 5%,transparent);overflow:hidden}
-.sm-daily .db i{display:block;height:100%}
-.sm-daily tfoot td{border-top:2px solid var(--line)}
-@media(max-width:640px){.sm-daily .bar-c,.sm-daily .bar-h{display:none}}
+/* daily units table: days across, channels down */
+.sm-daily{overflow-x:auto}
+.sm-daily table{font-size:13px;width:auto;min-width:100%;border-collapse:separate;border-spacing:0}
+.sm-daily th,.sm-daily td{padding:7px 8px;text-align:center;white-space:nowrap}
+.sm-daily thead th{font-size:11.5px;line-height:1.2}.sm-daily thead th span{display:block;font-size:10px;color:var(--muted);font-weight:600}
+.sm-daily thead th.td{color:var(--ink);box-shadow:inset 0 -2px 0 var(--ink)}
+.sm-daily tbody th,.sm-daily thead th:first-child{position:sticky;left:0;z-index:1;text-align:left;background:var(--glass-strong,#fbf8f4);min-width:92px}
+.sm-daily tbody th .dot{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:6px}
+.sm-daily td.z{color:var(--muted);opacity:.6}
+.sm-daily tr.sum th,.sm-daily tr.sum td{font-weight:800;border-top:2px solid var(--line)}
+.sm-daily .tot{position:sticky;right:0;background:var(--glass-strong,#fbf8f4);border-left:1px solid var(--line);min-width:56px}
+body.snap #smSnap .sm-daily table{font-size:11px}body.snap #smSnap .sm-daily th,body.snap #smSnap .sm-daily td{padding:6px 4px}
