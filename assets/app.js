@@ -2827,6 +2827,7 @@ function viewFba() {
 }
 
 // ================= BOD Summary: one screen, the whole business at a glance =================
+let SUMTXT = '';
 function viewSummary() { const keep = S.platform; S.platform = 'all'; try { return viewSummary0(); } finally { S.platform = keep; } }
 function viewSummary0() {
   const C = SER(), ym = M.today.slice(0, 7), dNow = +M.today.slice(8, 10), f = ym + '-01', t = M.today;
@@ -2875,8 +2876,26 @@ function viewSummary0() {
   const noteHtml = `<ul class="sm-notes">${notes.slice(0, 5).map(([s, tx]) => `<li class="${s}"><i></i>${tx}</li>`).join('') || `<li class="good"><i></i>${L('Nothing needs attention.', 'Không có vấn đề cần lưu ý.')}</li>`}</ul>`;
   const hero = `<section class="card glass sm-hero v-${vs[0]}"><div><span class="sm-eyebrow">${L(`${mLbl(ym)} ${ym.slice(0, 4)} · day ${dNow} of ${daysIn(ym)}`, `${mLbl(ym)}/${ym.slice(0, 4)} · ngày ${dNow}/${daysIn(ym)}`)}</span><h2><span class="sm-badge ${vs[0]}">${vs[1]}</span></h2>
     <p>${rr ? L(`Month-end forecast: NMV <b>${usd(fN)}</b>${ratio != null ? ` (<b>${pct(ratio)}</b> of plan)` : ''}, profit <b>${usd(fP)}</b>${plan('profit') != null ? ` vs plan ${usd(plan('profit'))}` : ''}.`, `Dự phóng cuối tháng: NMV <b>${usd(fN)}</b>${ratio != null ? ` (<b>${pct(ratio)}</b> kế hoạch)` : ''}, lợi nhuận <b>${usd(fP)}</b>${plan('profit') != null ? ` so với kế hoạch ${usd(plan('profit'))}` : ''}.`) : L(`Month to date: NMV <b>${usd(a.net)}</b>, profit <b>${usd(a.profit)}</b>.`, `Từ đầu tháng: NMV <b>${usd(a.net)}</b>, lợi nhuận <b>${usd(a.profit)}</b>.`)}</p></div>${noteHtml}</section>`;
+  { const ln = [], dd = dV(t);
+    ln.push(L(`LIGNARC — BOD summary ${dd} (${mLbl(ym)}, day ${dNow}/${daysIn(ym)})`, `LIGNARC — Tóm tắt cho BOD ${dd} (${mLbl(ym)}, ngày ${dNow}/${daysIn(ym)})`));
+    ln.push(L(`Status: ${vs[1]}`, `Trạng thái: ${vs[1]}`) + (rr ? L(` — month-end forecast NMV ${usd(fN)}${ratio != null ? ` (${pct(ratio)} of plan)` : ''}, profit ${usd(fP)}`, ` — dự phóng cuối tháng NMV ${usd(fN)}${ratio != null ? ` (${pct(ratio)} kế hoạch)` : ''}, lợi nhuận ${usd(fP)}`) : ''));
+    const dlt = (x, y) => y ? ` (${x >= y ? '+' : ''}${pct(x / y - 1)} ${L('vs same days last month', 'so với cùng kỳ tháng trước')})` : '';
+    ln.push(''); ln.push(L('Month to date:', 'Từ đầu tháng:'));
+    ln.push(`- NMV: ${usd(a.net)}${dlt(a.net, b.net)}${plan('netRev') != null ? ` · ${L('plan', 'KH')} ${usd(plan('netRev'))}` : ''}`);
+    ln.push(`- ${L('Profit', 'Lợi nhuận')}: ${usd(a.profit)}${plan('profit') != null ? ` · ${L('plan', 'KH')} ${usd(plan('profit'))}` : ''}`);
+    ln.push(`- ${L('Units sold', 'Số kệ bán')}: ${n0(a.units)}${dlt(a.units, b.units)}`);
+    ln.push(`- ${L('Profit margin', 'Biên lợi nhuận')}: ${pct(a.margin, 1)}`);
+    ln.push(`- Wayfair: NMV ${usd(wf.net)}, ${L('profit', 'LN')} ${usd(wf.profit)} · Amazon: NMV ${usd(az.net)}, ${L('profit', 'LN')} ${usd(az.profit)}`);
+    if (pick.length) ln.push(`- ${L('Top SKUs (30d profit after ads)', 'SKU nổi bật (lãi sau QC 30 ngày)')}: ${pick.map(r => `${r.part} ${usd(r.after)}`).join(', ')}`);
+    ln.push(`- ${L('Stock', 'Tồn kho')}: ${n0(avU)} ${L('units sellable', 'kệ bán được')} (${usd(avV)})${cover != null ? `, ${L('cover', 'đủ bán')} ${n0(cover)} ${L('days', 'ngày')}` : ''}${inQ ? `; ${L('inbound', 'đang về')} ${n0(inQ)} ${L('units', 'kệ')}${eta ? ` (${L('ETA', 'dự kiến')} ${dV(eta)})` : ''}` : ''}`);
+    if (notes.length) { ln.push(''); ln.push(L('Notes:', 'Cần lưu ý:')); for (const [, tx] of notes.slice(0, 5)) ln.push('- ' + tx.replace(/<[^>]+>/g, '')); }
+    ln.push(''); ln.push(L('Dashboard', 'Dashboard') + ': ' + location.origin + location.pathname + '#summary');
+    SUMTXT = ln.join('\n'); }
+  const exp = `<div class="sm-export glass"><span>${L('Send to the BOD', 'Gửi BOD')}</span><button class="view-toggle" data-act="sumPng">${L('Download image (PNG)', 'Tải ảnh (PNG)')}</button><button class="view-toggle" data-act="pdf">${L('Download PDF', 'Tải PDF')}</button><button class="view-toggle" data-act="sumCopy">${L('Copy text for email / Zalo', 'Copy nội dung gửi email / Zalo')}</button><small>${L(`Numbers refresh about every 10 minutes · as of ${dV(t)}`, `Số liệu tự cập nhật khoảng mỗi 10 phút · tính đến ${dV(t)}`)}</small></div>`;
   return `${pageHead(L('BOD Summary', 'Tóm tắt cho BOD'), L(`Month to date ${dV(f)} – ${dV(t)} vs the same days last month · all channels · US Pacific days`, `Từ đầu tháng ${dV(f)} – ${dV(t)} so với cùng kỳ tháng trước · tất cả kênh · theo ngày giờ Mỹ (LA)`))}
-  <div class="sm-wrap" data-notr>
+  ${exp}
+  <div class="sm-wrap" id="smSnap" data-notr>
+  <div class="sm-snap-head"><b>LIGNARC</b><span>${L(`BOD summary · ${dV(t)}`, `Tóm tắt cho BOD · ${dV(t)}`)}</span></div>
   ${hero}
   ${tiles}
   <div class="grid g-2">
@@ -2946,7 +2965,12 @@ $('#view').addEventListener('click', e => {
   const pc = e.target.closest('[data-pcm]'); if (pc) { S.pcm = pc.dataset.pcm; rerender(); return; }
   const cp = e.target.closest('[data-copy]'); if (cp) { const t = cp.parentElement.querySelector('textarea'); try { navigator.clipboard.writeText(t.value); cp.textContent = 'Copied'; } catch (er) { t.select(); } return; }
   const go = e.target.closest('[data-goto]'); if (go) { setTab(go.dataset.goto); return; }
-  const b = e.target.closest('[data-act]'); if (b) { if (b.dataset.act === 'kpiAll') S.kpiAll = !S.kpiAll; if (b.dataset.act === 'present') { S.present = !S.present; S.slide = 0; if (S.present && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {}); else if (!S.present && document.fullscreenElement) document.exitFullscreen().catch(() => {}); } if (b.dataset.act === 'pdf') { document.body.classList.add('printing'); $$('#view details').forEach(d => d.open = true); setTimeout(() => { print(); document.body.classList.remove('printing'); }, 300); return; } if (b.dataset.act === 'copyBrief') { const tx = briefText(); (navigator.clipboard ? navigator.clipboard.writeText(tx) : Promise.reject()).then(() => { b.textContent = L('Copied ✓', 'Đã copy ✓'); }).catch(() => prompt('Copy', tx)); return; } if (b.dataset.act === 'hideZero') S.hideZero = !S.hideZero; if (b.dataset.act === 'stAll') S.stAll = !S.stAll; rerender(); return; }
+  const b = e.target.closest('[data-act]'); if (b) { if (b.dataset.act === 'kpiAll') S.kpiAll = !S.kpiAll; if (b.dataset.act === 'present') { S.present = !S.present; S.slide = 0; if (S.present && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {}); else if (!S.present && document.fullscreenElement) document.exitFullscreen().catch(() => {}); } if (b.dataset.act === 'pdf') { document.body.classList.add('printing'); $$('#view details').forEach(d => d.open = true); setTimeout(() => { print(); document.body.classList.remove('printing'); }, 300); return; } if (b.dataset.act === 'sumCopy') { (navigator.clipboard ? navigator.clipboard.writeText(SUMTXT) : Promise.reject()).then(() => { b.textContent = L('Copied ✓', 'Đã copy ✓'); }).catch(() => prompt('Copy', SUMTXT)); return; }
+    if (b.dataset.act === 'sumPng') { const el = document.getElementById('smSnap'); if (!el) return; const lbl = b.textContent; b.textContent = L('Preparing…', 'Đang tạo ảnh…');
+      const go = () => { document.body.classList.add('snap'); const bg = getComputedStyle(document.body).backgroundColor || '#f4efe9';
+        setTimeout(() => window.htmlToImage.toPng(el, { pixelRatio: 2, backgroundColor: bg, cacheBust: true, style: { animation: 'none', transition: 'none' } }).then(url => { const a = document.createElement('a'); a.download = `Lignarc_BOD_${M.today}.png`; a.href = url; a.click(); }).catch(er => console.error('[png]', er)).finally(() => { b.textContent = lbl; document.body.classList.remove('snap'); }), 60); };
+      if (window.htmlToImage) go(); else { const sc = document.createElement('script'); sc.src = 'assets/html-to-image.js'; sc.onload = go; sc.onerror = () => { b.textContent = lbl; }; document.head.appendChild(sc); } return; }
+    if (b.dataset.act === 'copyBrief') { const tx = briefText(); (navigator.clipboard ? navigator.clipboard.writeText(tx) : Promise.reject()).then(() => { b.textContent = L('Copied ✓', 'Đã copy ✓'); }).catch(() => prompt('Copy', tx)); return; } if (b.dataset.act === 'hideZero') S.hideZero = !S.hideZero; if (b.dataset.act === 'stAll') S.stAll = !S.stAll; rerender(); return; }
   const c = e.target.closest('[data-unchip]'); if (c) { const k = c.dataset.unchip; if (k === 'platform') S.platform = 'all'; else if (k === 'tt') S.incTT = false; else S.f[k].delete(c.dataset.v); rerender(); }
 });
 const openFilters = on => { document.body.classList.toggle('filters-open', on); $('#filterBtn').setAttribute('aria-expanded', on); };
@@ -2996,4 +3020,12 @@ $('#loginForm').addEventListener('submit', async e => {
   if (k) { try { const f = await fetchFile(); start(await openWith(f, b64d(k)), f.updated, b64d(k)); return; } catch (e) { store.del('lg-dk'); } }
   $('#login').hidden = false; setTimeout(() => $('#user').focus(), 50);
 })();
+  // keep the tab bar inside the space between the logo and the right-hand buttons, whatever the zoom or language
+  function fitTabs() { const nav = document.getElementById('tabs'), bar = document.querySelector('.topbar'), br0 = document.querySelector('.brand'), ac = document.querySelector('.top-actions'); if (!nav || !bar || !br0 || !ac) return;
+    nav.classList.remove('compact', 'tight'); if (innerWidth <= 860) return;
+    const r = bar.getBoundingClientRect(), side = Math.max(br0.getBoundingClientRect().right - r.left, r.right - ac.getBoundingClientRect().left) + 14, avail = r.width - 2 * side;
+    if (nav.offsetWidth > avail) { nav.classList.add('compact'); if (nav.offsetWidth > avail) nav.classList.add('tight'); } }
+  let fitRaf = 0; const fitSoon = () => { cancelAnimationFrame(fitRaf); fitRaf = requestAnimationFrame(fitTabs); };
+  addEventListener('resize', fitSoon); { const nav = document.getElementById('tabs'); if (nav) new MutationObserver(fitSoon).observe(nav, { subtree: true, childList: true, attributes: true, attributeFilter: ['aria-selected'] }); }
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitSoon); fitSoon(); setTimeout(fitSoon, 600);
 })();

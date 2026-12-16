@@ -882,3 +882,21 @@ details.ev>summary .b>div::after{content:'＋';margin-left:8px;color:var(--muted
 @media(max-width:560px){.sm-tiles{grid-template-columns:1fr}.sm-ch-k{grid-template-columns:repeat(2,1fr)}.sm-tile b{font-size:22px}}
 @media(max-width:560px){.sm-tiles{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.sm-tile{grid-template-columns:1fr;padding:12px;gap:6px}.sm-tile .ring{width:54px;height:54px}.sm-tile b{font-size:20px}.sm-tile small{display:none}}
 @media (min-width:861px){.tabs button[data-tab=summary] span.l{display:inline!important}.tabs button[data-tab=summary]:not([aria-selected=true]){background:color-mix(in srgb,var(--s1,#a44a2a) 12%,transparent);color:var(--ink)}}
+/* tab bar always fits */
+.tabs.compact button span{display:none!important}.tabs.compact button{padding:9px 12px}
+.tabs.compact button[aria-selected=true] span.l,.tabs.compact button[data-tab=summary] span.l{display:inline!important}
+.tabs.tight button[data-tab=summary]:not([aria-selected=true]) span.l{display:none!important}.tabs.tight button{padding:8px 10px}
+/* BOD export bar + snapshot */
+.sm-export{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 14px;border-radius:18px}
+.sm-export>span{font-weight:700;font-size:13px;margin-right:4px}.sm-export small{margin-left:auto;color:var(--muted);font-size:12px}
+.sm-wrap{display:grid;gap:16px;min-width:0}
+.sm-snap-head{display:none}
+body.snap .sm-snap-head{display:flex;justify-content:space-between;align-items:baseline;padding:4px 6px}
+body.snap .sm-snap-head b{font-size:22px;letter-spacing:2px}body.snap .sm-snap-head span{color:var(--muted);font-size:14px}
+body.snap #smSnap{padding:18px;background:var(--bg,#f4efe9)}
+body.snap #smSnap .glass,body.snap #smSnap .sm-tile{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;background:#fbf8f4!important}
+html.dark body.snap #smSnap .glass,html.dark body.snap #smSnap .sm-tile{background:#2a2523!important}
+body.printing .sm-export{display:none!important}
+@media print{.sm-export{display:none!important}}
+body.snap #smSnap *{animation:none!important;transition:none!important}
+.ring .bg{stroke:color-mix(in srgb,var(--ink) 10%,transparent)}
