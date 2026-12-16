@@ -2891,6 +2891,13 @@ function viewSummary0() {
   const periodTxt = mode === 'month' && t === M.today ? L(`${R.lbl} · day ${+t.slice(8)} of ${daysIn(ym)}`, `${R.lbl} · ngày ${+t.slice(8)}/${daysIn(ym)}`) : f === t ? R.lbl : `${R.lbl}`;
   const hero = `<section class="card glass sm-hero v-${vs[0]}"><div><span class="sm-eyebrow">${periodTxt}</span><h2><span class="sm-badge ${vs[0]}">${vs[1]}</span></h2>
     <p>${fN != null ? L(`Month-end forecast: NMV <b>${usd(fN)}</b>${ratio != null ? ` (<b>${pct(ratio)}</b> of plan)` : ''}, profit <b>${usd(fP)}</b>${plan('profit') != null ? ` vs plan ${usd(plan('profit'))}` : ''}.`, `Dự phóng cuối tháng: NMV <b>${usd(fN)}</b>${ratio != null ? ` (<b>${pct(ratio)}</b> kế hoạch)` : ''}, lợi nhuận <b>${usd(fP)}</b>${plan('profit') != null ? ` so với kế hoạch ${usd(plan('profit'))}` : ''}.`) : L(`NMV <b>${usd(a.net)}</b>, profit <b>${usd(a.profit)}</b>, <b>${n0(a.units)}</b> units in <b>${n0(a.orders)}</b> orders.`, `NMV <b>${usd(a.net)}</b>, lợi nhuận <b>${usd(a.profit)}</b>, <b>${n0(a.units)}</b> kệ trong <b>${n0(a.orders)}</b> đơn.`)}</p></div>${noteHtml}</section>`;
+  // ---- daily units by channel (compact, top of the page)
+  const DU = new Map(); for (const x of P0.ps) { const r = DU.get(x.date) || { wf: 0, amz: 0, net: 0 }; r[x.ch === 'amz' ? 'amz' : 'wf'] += x.qty; r.net += x.net; DU.set(x.date, r); }
+  const days = []; for (let d = t; d >= f; d = addDays(d, -1)) days.push(d);
+  const dmax = Math.max(1, ...days.map(d => { const r = DU.get(d); return r ? r.wf + r.amz : 0; }));
+  const dowV = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'], dowE = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], dow = d => (VI() ? dowV : dowE)[new Date(d + 'T00:00:00Z').getUTCDay()];
+  const tw = sum(days, d => (DU.get(d) || {}).wf || 0), ta = sum(days, d => (DU.get(d) || {}).amz || 0);
+  const dailyTbl = `<div class="tbl-wrap sm-daily"><table class="tbl"><thead><tr><th>${L('Date', 'Ngày')}</th><th class="num">Wayfair</th><th class="num">Amazon</th><th class="num">${L('Total units', 'Tổng kệ')}</th><th class="bar-h"></th><th class="num">NMV</th></tr></thead><tbody>${days.map(d => { const r = DU.get(d) || { wf: 0, amz: 0, net: 0 }, tot = r.wf + r.amz; return `<tr class="${tot ? '' : 'zero'}"><td>${dow(d)} ${dV(d)}</td><td class="num">${r.wf || '·'}</td><td class="num">${r.amz || '·'}</td><td class="num"><b>${tot || '·'}</b></td><td class="bar-c"><span class="db"><i style="width:${(r.wf / dmax * 100).toFixed(1)}%;background:${C[0]}"></i><i style="width:${(r.amz / dmax * 100).toFixed(1)}%;background:${C[1]}"></i></span></td><td class="num">${r.net ? usd(r.net) : '·'}</td></tr>`; }).join('')}</tbody><tfoot><tr><td><b>${L('Total', 'Tổng')}</b></td><td class="num"><b>${n0(tw)}</b></td><td class="num"><b>${n0(ta)}</b></td><td class="num"><b>${n0(tw + ta)}</b></td><td></td><td class="num"><b>${usd(sum(days, d => (DU.get(d) || {}).net || 0))}</b></td></tr></tfoot></table></div>`;
   // ---- sales lines: date × SKU × channel
   const rowsM = new Map(); for (const x of P0.ps) { const k = x.date + '|' + x.part + '|' + x.ch; const r = rowsM.get(k) || { date: x.date, part: x.part, ch: x.ch, name: x.name, size: x.size, color: x.color, col: x.col, qty: 0, rev: 0, net: 0 }; r.qty += x.qty; r.rev += x.rev; r.net += x.net; rowsM.set(k, r); }
   const rows = [...rowsM.values()].sort((x, y) => y.date.localeCompare(x.date) || y.rev - x.rev), CAP = 300;
@@ -2916,6 +2923,7 @@ function viewSummary0() {
   <div class="sm-snap-head"><b>LIGNARC</b><span>${L(`BOD summary · ${R.lbl}`, `Tóm tắt cho BOD · ${R.lbl}`)}</span></div>
   ${hero}
   ${tiles}
+  ${days.length > 1 ? card(L('Units sold per day', 'Số kệ bán theo ngày'), L('Wayfair and Amazon · scroll down for the full detail by SKU', 'Wayfair và Amazon · kéo xuống dưới để xem chi tiết theo SKU'), dailyTbl, { cls: 'sm-dcard' }) : ''}
   <div class="grid g-2">
     ${card(mode === 'month' ? L('Last 6 months', '6 tháng gần nhất') : mode === 'week' ? L('Last 8 weeks', '8 tuần gần nhất') : L('Last 14 days', '14 ngày gần nhất'), L('NMV and profit', 'NMV và lợi nhuận'), trend)}
     ${card(L('By channel', 'Theo kênh'), L('Share of NMV and profit in the period', 'Tỷ trọng NMV và lợi nhuận trong kỳ'), chan)}

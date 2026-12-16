@@ -920,3 +920,12 @@ body.snap:not(.snap-pdf) #smSnap .sm-long{display:none}
 body.snap #smSnap .tbl-wrap{max-height:none!important;overflow:visible!important}
 body.snap #smSnap .sm-sales table{width:100%;font-size:12px}body.snap #smSnap .sm-sales th,body.snap #smSnap .sm-sales td{padding:7px 8px}
 .sm-sales{max-height:none}
+/* daily units table */
+.sm-daily{max-height:420px}
+.sm-daily table{font-size:13px}.sm-daily th,.sm-daily td{padding:6px 10px}
+.sm-daily tr.zero td{color:var(--muted)}
+.sm-daily .bar-c{width:38%;min-width:120px}
+.sm-daily .db{display:flex;height:10px;border-radius:5px;background:color-mix(in srgb,var(--ink) 5%,transparent);overflow:hidden}
+.sm-daily .db i{display:block;height:100%}
+.sm-daily tfoot td{border-top:2px solid var(--line)}
+@media(max-width:640px){.sm-daily .bar-c,.sm-daily .bar-h{display:none}}
