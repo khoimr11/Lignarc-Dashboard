@@ -900,3 +900,18 @@ body.printing .sm-export{display:none!important}
 @media print{.sm-export{display:none!important}}
 body.snap #smSnap *{animation:none!important;transition:none!important}
 .ring .bg{stroke:color-mix(in srgb,var(--ink) 10%,transparent)}
+/* sidebar month / week pickers */
+.dates2{display:grid;gap:8px;margin-top:8px}
+.dates2 label{display:grid;gap:4px}.dates2 span{font-size:11.5px;color:var(--muted);font-weight:600}
+.dates2 select{width:100%;padding:7px 10px;border-radius:12px;border:1px solid var(--line);background:var(--glass-strong,#fff);color:var(--ink);font:inherit;font-size:13px}
+/* summary period controls */
+.sm-seg{display:inline-flex;padding:3px;border-radius:999px;background:color-mix(in srgb,var(--ink) 6%,transparent)}
+.sm-seg button{border:0;background:transparent;padding:6px 14px;border-radius:999px;font:inherit;font-size:13px;font-weight:600;color:var(--ink2,var(--muted));cursor:pointer}
+.sm-seg button.on{background:var(--glass-strong,#fff);color:var(--ink);box-shadow:0 3px 10px -5px rgba(61,49,45,.4)}
+.sm-sel{padding:7px 12px;border-radius:12px;border:1px solid var(--line);background:var(--glass-strong,#fff);color:var(--ink);font:inherit;font-size:13px;font-weight:600;min-width:170px}
+.sm-sp{flex:1}
+.sm-sales td.nm{max-width:300px;white-space:normal;line-height:1.35}
+.sm-sales tfoot td{border-top:2px solid var(--line)}
+.ch-tag{display:inline-block;padding:2px 8px;border-radius:999px;font-size:11.5px;font-weight:650;background:color-mix(in srgb,var(--s1,#a44a2a) 14%,transparent)}
+.ch-tag.amz{background:color-mix(in srgb,var(--s2,#d9a21b) 22%,transparent)}
+@media(max-width:640px){.sm-sel{flex:1;min-width:0}.sm-sp{display:none}}
