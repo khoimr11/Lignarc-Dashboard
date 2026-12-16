@@ -2826,7 +2826,71 @@ function viewFba() {
 
 }
 
-const VIEWS = { fba: viewFba, overview: viewBrief, kpi: viewBrief, sales: viewSales, profit: viewProfit, customers: viewCustomers, promos: viewPromos, listings: viewListings, ads: viewAds, quality: viewQuality, inventory: viewInventory };
+// ================= BOD Summary: one screen, the whole business at a glance =================
+function viewSummary() { const keep = S.platform; S.platform = 'all'; try { return viewSummary0(); } finally { S.platform = keep; } }
+function viewSummary0() {
+  const C = SER(), ym = M.today.slice(0, 7), dNow = +M.today.slice(8, 10), f = ym + '-01', t = M.today;
+  const pym = (() => { const [y, m] = ym.split('-').map(Number); return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, '0')}`; })();
+  const pf = pym + '-01', pt = pym + '-' + String(Math.min(dNow, daysIn(pym))).padStart(2, '0');
+  const a = period(f, t).a, b = period(pf, pt).a, km = D.kpi && D.kpi.months.includes(ym) ? kpiMonth(ym) : null, rr = km && km.rr;
+  const plan = k => km ? km.plan(k) : null, mLbl = m => L(new Date(m + '-15').toLocaleString('en-US', { month: 'short' }), 'T' + (+m.slice(5)));
+  const fN = rr ? rr.fNmv : a.net, fP = rr ? rr.fProfit : a.profit, fU = rr ? rr.fUnits : a.units, ratio = plan('netRev') ? fN / plan('netRev') : null;
+  const vs = ratio == null ? ['info', L('No plan for this month', 'Chưa có kế hoạch tháng')] : ratio >= 1 ? ['good', L('On track', 'Đúng tiến độ')] : ratio >= 0.9 ? ['warn', L('At risk', 'Có rủi ro')] : ['crit', L('Behind plan', 'Chậm kế hoạch')];
+  // ---- ring tiles: month-to-date, month-end forecast, % of plan, vs last month same days
+  const ring = (p, cls) => { const r = 30, c = 2 * Math.PI * r, v = Math.max(0, Math.min(1, p || 0)); return `<svg class="ring ${cls}" viewBox="0 0 76 76"><circle cx="38" cy="38" r="${r}" class="bg"/><circle cx="38" cy="38" r="${r}" class="fg" stroke-dasharray="${(v * c).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 38 38)"/><text x="38" y="43" text-anchor="middle">${p == null ? '—' : pct(p)}</text></svg>`; };
+  const tile = (lbl, val, fc, pl, cur, prev, { cost, isPct, fmt = usd } = {}) => { const p = pl ? (isPct ? (cost ? (cur <= pl ? 1 : pl / cur) : cur / pl) : fc / pl) : null, cls = p == null ? 'info' : p >= 1 ? 'good' : p >= 0.9 ? 'warn' : 'crit';
+    return `<div class="sm-tile">${ring(p, cls)}<div><span class="lbl">${lbl}</span><b class="${(isPct ? cur : fc) < 0 ? 'neg' : ''}">${val}</b><small>${fc != null && !isPct ? L(`month-end forecast ${fmt(fc)}`, `dự phóng cuối tháng ${fmt(fc)}`) : ''}${pl != null ? `${fc != null && !isPct ? ' · ' : ''}${L('plan', 'kế hoạch')} ${isPct ? pct(pl, 1) : fmt(pl)}` : ''}</small>${delta(cur, prev, { invert: !!cost, pp: !!isPct })}</div></div>`; };
+  const tiles = `<div class="sm-tiles">
+    ${tile('NMV', usd(a.net), fN, plan('netRev'), a.net, b.net)}
+    ${tile(L('Profit', 'Lợi nhuận'), usd(a.profit), fP, plan('profit'), a.profit, b.profit)}
+    ${tile(L('Units sold', 'Số kệ bán'), n0(a.units), rr ? rr.fUnits : null, plan('unit'), a.units, b.units, { fmt: n0 })}
+    ${tile(L('Profit margin', 'Biên lợi nhuận'), pct(a.margin, 1), null, plan('rev') ? plan('profit') / plan('rev') : null, a.margin, b.margin, { isPct: 1 })}
+  </div>`;
+  // ---- 6-month trend
+  const MS = []; { let [y, m] = ym.split('-').map(Number); for (let i = 0; i < 6; i++) { MS.unshift(`${y}-${String(m).padStart(2, '0')}`); m--; if (!m) { m = 12; y--; } } }
+  const MP = MS.map(m => { const t1 = m === ym ? t : m + '-' + String(daysIn(m)).padStart(2, '0'); return period(m + '-01', t1).a; });
+  const trend = lines(MS.map(m => mLbl(m) + (m === ym ? '*' : '')), [{ name: 'NMV', vals: MP.map(x => Math.round(x.net)), color: C[0] }, { name: L('Profit', 'Lợi nhuận'), vals: MP.map(x => Math.round(x.profit)), color: C[1] }], { fmt: usd, h: 230, w: CW('half'), area: false });
+  // ---- channel split (month to date)
+  const wf = chanPeriod('wf', f, t).a, az = chanPeriod('amz', f, t).a;
+  const chRows = [['Wayfair', wf, C[0]], ['Amazon', az, C[1]]], totN = (wf.net + az.net) || 1;
+  const chan = `<div class="sm-chan">${chRows.map(([n, x, col]) => `<div class="sm-ch"><div class="sm-ch-h"><i style="background:${col}"></i><b>${n}</b><span>${pct(x.net / totN)} NMV</span></div><div class="sm-ch-bar"><i style="width:${(x.net / totN * 100).toFixed(1)}%;background:${col}"></i></div><div class="sm-ch-k"><div><span>NMV</span><b>${usd(x.net)}</b></div><div><span>${L('Profit', 'Lợi nhuận')}</span><b class="${x.profit < 0 ? 'neg' : 'pos'}">${usd(x.profit)}</b></div><div><span>${L('Margin', 'Biên')}</span><b>${pct(x.margin, 1)}</b></div><div><span>${L('Units', 'Kệ')}</span><b>${n0(x.units)}</b></div></div></div>`).join('')}</div>`;
+  // ---- SKU winners & drains (last 30 days, profit after ads)
+  const sm = skuModel(t), top = [...sm.rows].sort((x, y) => y.after - x.after), pick = [...top.filter(r => r.after > 0).slice(0, 4), ...top.filter(r => r.after < 0).slice(-2)];
+  const mx = Math.max(1, ...pick.map(r => Math.abs(r.after)));
+  const skuBars = pick.length ? `<div class="sm-sku">${pick.map(r => `<div class="sm-sk"><span class="p" data-tip="${esc(tipRows(r.part, [[L('Units', 'Kệ'), n0(r.units)], ['NMV', usd(r.net)], [L('Profit after ads', 'Lãi sau QC'), usd(r.after)], [L('Margin', 'Biên'), pct(r.mA, 1)]]))}">${esc(r.part)}</span><div class="sm-sk-t"><i class="${r.after < 0 ? 'neg' : 'pos'}" style="width:${(Math.abs(r.after) / mx * 100).toFixed(1)}%"></i></div><b class="${r.after < 0 ? 'neg' : ''}">${usd(r.after)}</b></div>`).join('')}</div>` : `<div class="empty">${L('No sales in the last 30 days', 'Chưa có đơn 30 ngày qua')}</div>`;
+  // ---- stock & inbound
+  const inv = (D.wf && D.wf.inv) || [], avU = sum(inv, r => +r[3] || 0), avV = sum(inv, r => (+r[3] || 0) * (lastCogsG(r[0]) || 0));
+  let inQ = 0, eta = null; for (const po of M.pos) if (!po.recv) { inQ += sum(po.items || [], it => +it[1] || 0); const e = po.eta || (po.inb || {}).eta; if (e && (!eta || e < eta)) eta = e; }
+  const v30 = sum(sm.rows, r => r.units) / 30, cover = v30 ? avU / v30 : null, oos = sm.rows.filter(r => ['hero', 'rising', 'profit'].includes(r.cls) && r.avail <= 0).length;
+  const stock = `<div class="sm-stock">${[[L('Sellable stock', 'Tồn bán được'), `${n0(avU)} ${L('units', 'kệ')}`, usd(avV) + ' ' + L('at cost', 'theo giá vốn')], [L('Days of cover', 'Đủ bán'), cover == null ? '—' : `${n0(cover)} ${L('days', 'ngày')}`, L(`at ${nf1.format(v30)}/day (30d)`, `tốc độ ${nf1.format(v30)}/ngày (30 ngày)`)], [L('Inbound', 'Đang về'), `${n0(inQ)} ${L('units', 'kệ')}`, eta ? L(`ETA ${dV(eta)}`, `dự kiến ${dV(eta)}`) : '—'], [L('Key SKUs out of stock', 'SKU chủ lực hết hàng'), n0(oos), oos ? L('lost sales until inbound arrives', 'mất doanh số đến khi hàng về') : L('none', 'không có')]].map(([k, v, s2], i) => `<div class="${i === 3 && oos ? 'bad' : ''}"><span>${k}</span><b>${v}</b><small>${s2}</small></div>`).join('')}</div>`;
+  // ---- what the BOD should know (max 4, worst first)
+  const notes = [];
+  if (ratio != null && ratio < 0.9) notes.push(['crit', L(`NMV forecast ${usd(fN)} is ${pct(1 - ratio)} below the ${usd(plan('netRev'))} plan.`, `NMV dự phóng ${usd(fN)}, thấp hơn kế hoạch ${usd(plan('netRev'))} ${pct(1 - ratio)}.`)]);
+  if (az.units && az.profit < 0) notes.push(['crit', L(`Amazon loses ${usd(-az.profit)} this month (ads ${usd(az.ads)}, TACoS ${pct(az.tacos, 0)}).`, `Amazon đang lỗ ${usd(-az.profit)} tháng này (quảng cáo ${usd(az.ads)}, TACoS ${pct(az.tacos, 0)}).`)]);
+  if (oos) notes.push(['warn', L(`${oos} key SKU(s) sold out${eta ? `; next inbound ETA ${dV(eta)}` : ''}.`, `${oos} SKU chủ lực đã hết hàng${eta ? `; lô kế tiếp dự kiến về ${dV(eta)}` : ''}.`)]);
+  const drains = sm.rows.filter(r => r.cls === 'drain' && r.after < -25);
+  if (drains.length) notes.push(['warn', L(`${drains.map(r => r.part).join(', ')} lose money after ads — cut ads or raise price.`, `${drains.map(r => r.part).join(', ')} lỗ sau quảng cáo — giảm QC hoặc tăng giá.`)]);
+  if (wf.profit > 0) notes.push(['good', L(`Wayfair profitable: ${usd(wf.profit)} (${pct(wf.margin, 1)} margin).`, `Wayfair có lãi: ${usd(wf.profit)} (biên ${pct(wf.margin, 1)}).`)]);
+  if (b.net && a.net / b.net - 1 >= 0.1) notes.push(['good', L(`NMV up ${pct(a.net / b.net - 1)} vs the same days last month.`, `NMV tăng ${pct(a.net / b.net - 1)} so với cùng kỳ tháng trước.`)]);
+  const noteHtml = `<ul class="sm-notes">${notes.slice(0, 5).map(([s, tx]) => `<li class="${s}"><i></i>${tx}</li>`).join('') || `<li class="good"><i></i>${L('Nothing needs attention.', 'Không có vấn đề cần lưu ý.')}</li>`}</ul>`;
+  const hero = `<section class="card glass sm-hero v-${vs[0]}"><div><span class="sm-eyebrow">${L(`${mLbl(ym)} ${ym.slice(0, 4)} · day ${dNow} of ${daysIn(ym)}`, `${mLbl(ym)}/${ym.slice(0, 4)} · ngày ${dNow}/${daysIn(ym)}`)}</span><h2><span class="sm-badge ${vs[0]}">${vs[1]}</span></h2>
+    <p>${rr ? L(`Month-end forecast: NMV <b>${usd(fN)}</b>${ratio != null ? ` (<b>${pct(ratio)}</b> of plan)` : ''}, profit <b>${usd(fP)}</b>${plan('profit') != null ? ` vs plan ${usd(plan('profit'))}` : ''}.`, `Dự phóng cuối tháng: NMV <b>${usd(fN)}</b>${ratio != null ? ` (<b>${pct(ratio)}</b> kế hoạch)` : ''}, lợi nhuận <b>${usd(fP)}</b>${plan('profit') != null ? ` so với kế hoạch ${usd(plan('profit'))}` : ''}.`) : L(`Month to date: NMV <b>${usd(a.net)}</b>, profit <b>${usd(a.profit)}</b>.`, `Từ đầu tháng: NMV <b>${usd(a.net)}</b>, lợi nhuận <b>${usd(a.profit)}</b>.`)}</p></div>${noteHtml}</section>`;
+  return `${pageHead(L('BOD Summary', 'Tóm tắt cho BOD'), L(`Month to date ${dV(f)} – ${dV(t)} vs the same days last month · all channels · US Pacific days`, `Từ đầu tháng ${dV(f)} – ${dV(t)} so với cùng kỳ tháng trước · tất cả kênh · theo ngày giờ Mỹ (LA)`))}
+  <div class="sm-wrap" data-notr>
+  ${hero}
+  ${tiles}
+  <div class="grid g-2">
+    ${card(L('Last 6 months', '6 tháng gần nhất'), L('NMV and profit by month (* = month to date)', 'NMV và lợi nhuận theo tháng (* = tháng đang chạy)'), trend)}
+    ${card(L('By channel, this month', 'Theo kênh, tháng này'), L('Share of NMV and profit', 'Tỷ trọng NMV và lợi nhuận'), chan)}
+  </div>
+  <div class="grid g-2">
+    ${card(L('SKUs: who earns, who loses', 'SKU: mã nào lãi, mã nào lỗ'), L('Profit after ads, last 30 days', 'Lãi sau quảng cáo, 30 ngày gần nhất'), skuBars)}
+    ${card(L('Stock & inbound', 'Tồn kho & hàng đang về'), L('CastleGate sellable stock', 'Tồn bán được tại CastleGate'), stock)}
+  </div>
+  </div>`;
+}
+
+const VIEWS = { summary: viewSummary, fba: viewFba, overview: viewBrief, kpi: viewBrief, sales: viewSales, profit: viewProfit, customers: viewCustomers, promos: viewPromos, listings: viewListings, ads: viewAds, quality: viewQuality, inventory: viewInventory };
 function render() {
   renderSidebar();
   const y = scrollY; $('#view').innerHTML = VIEWS[S.tab](); try { applySlides(); } catch (e) {} setTimeout(() => { try { enhancePlans(); } catch (e) {} }, 0); if (render.keep) scrollTo(0, y); render.keep = false; loadMedia();
