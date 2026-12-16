@@ -2859,12 +2859,22 @@ function viewSummary0() {
   const tile = (lbl, val, fc, pl, cur, prev, { isPct, fmt = usd } = {}) => { const base = fc != null ? fc : cur, p = pl ? (isPct ? cur / pl : base / pl) : null, cls = p == null ? 'info' : p >= 1 ? 'good' : p >= 0.9 ? 'warn' : 'crit';
     return `<div class="sm-tile">${ring(p, cls)}<div><span class="lbl">${lbl}</span><b class="${cur < 0 ? 'neg' : ''}">${val}</b><small>${fc != null ? L(`month-end forecast ${fmt(fc)}`, `dự phóng cuối tháng ${fmt(fc)}`) : ''}${pl != null ? `${fc != null ? ' · ' : ''}${L('plan', 'kế hoạch')} ${isPct ? pct(pl, 1) : fmt(pl)}` : ''}</small>${delta(cur, prev, { pp: !!isPct })}</div></div>`; };
   const tiles = `<div class="sm-tiles">${tile('NMV', usd(a.net), fN, plan('netRev'), a.net, b.net)}${tile(L('Profit', 'Lợi nhuận'), usd(a.profit), fP, plan('profit'), a.profit, b.profit)}${tile(L('Units sold', 'Số kệ bán'), n0(a.units), rr ? rr.fUnits : null, plan('unit'), a.units, b.units, { fmt: n0 })}${tile(L('Profit margin', 'Biên lợi nhuận'), pct(a.margin, 1), null, plan('rev') ? plan('profit') / plan('rev') : null, a.margin, b.margin, { isPct: 1 })}</div>`;
-  // ---- trend: 6 months / 8 weeks / 14 days ending at the selected period
-  let TX = [], TP = [];
-  if (mode === 'month') { let [y, m] = ym.split('-').map(Number); for (let i = 0; i < 6; i++) { const k = `${y}-${String(m).padStart(2, '0')}`; TX.unshift((VI() ? 'T' + m : MON[m - 1]) + (k === M.today.slice(0, 7) ? '*' : '')); TP.unshift(period(k + '-01', k === M.today.slice(0, 7) ? M.today : k + '-' + String(daysIn(k)).padStart(2, '0')).a); m--; if (!m) { m = 12; y--; } } }
-  else if (mode === 'week') for (let i = 7; i >= 0; i--) { const w = addDays(f, -7 * i), e = addDays(w, 6); TX.push('W' + isoWeek(w)); TP.push(period(w, e > M.today ? M.today : e).a); }
-  else for (let i = 13; i >= 0; i--) { const d = addDays(f, -i); TX.push(dV(d)); TP.push(period(d, d).a); }
-  const trend = lines(TX, [{ name: 'NMV', vals: TP.map(x => Math.round(x.net)), color: C[0] }, { name: L('Profit', 'Lợi nhuận'), vals: TP.map(x => Math.round(x.profit)), color: C[1] }], { fmt: usd, h: 230, w: CW('half'), area: false });
+  const dowV = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'], dowE = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], dow = d => (VI() ? dowV : dowE)[new Date(d + 'T00:00:00Z').getUTCDay()];
+  // ---- combo by day: bars = units sold, solid line = NMV, dashed line = marketing fee (promotion + ads)
+  const cDays = []; { const f2 = mode === 'day' ? addDays(f, -13) : f; for (let d = f2; d <= t; d = addDays(d, 1)) cDays.push(d); }
+  const CD = cDays.map(d => { const x = period(d, d).a; return { d, u: x.units, n: x.net, m: x.mkt }; });
+  const combo = (() => { const W = CW("half"), H = 258, Lp = 40, Rp = 52, T0 = 26, B0 = 30, cw = W - Lp - Rp, ch = H - T0 - B0, n = CD.length, band = cw / Math.max(1, n);
+    const uMax = Math.max(1, ...CD.map(r => r.u)), uStep = Math.max(1, Math.ceil(uMax / 4)), su = { max: uStep * 4 }, sm2 = nice(Math.max(1, ...CD.map(r => Math.max(r.n, r.m))), 4);
+    const yU = v => T0 + ch - v / su.max * ch, yM = v => T0 + ch - Math.max(0, v) / sm2.max * ch, xC = i => Lp + band * i + band / 2;
+    let g = `<svg viewBox="0 0 ${W} ${H}" role="img" class="combo"><g class="grid">`;
+    for (let k = 0; k <= 4; k++) { const yy = T0 + ch - ch * k / 4; g += `<line x1="${Lp}" x2="${W - Rp}" y1="${yy}" y2="${yy}"/><text x="${Lp - 6}" y="${yy + 4}" text-anchor="end">${n0(su.max * k / 4)}</text><text x="${W - Rp + 6}" y="${yy + 4}" text-anchor="start">${usdK(sm2.max * k / 4)}</text>`; }
+    g += `<text x="${Lp - 6}" y="${T0 - 12}" text-anchor="end" class="ax">${L('units', 'kệ')}</text><text x="${W - Rp + 6}" y="${T0 - 12}" class="ax">$</text></g>`;
+    const bw = Math.max(3, Math.min(22, band * 0.62)), every = n > 20 ? 3 : n > 10 ? 2 : 1;
+    CD.forEach((r, i) => { const x = xC(i); g += `<g data-tip="${esc(tipRows(`${dow(r.d)} ${dV(r.d)}`, [[L('Units sold', 'Số kệ bán'), n0(r.u), C[2]], ['NMV', usd(r.n), C[0]], [L('Mkt fee (promo + ads)', 'Mkt fee (KM + QC)'), usd(r.m), C[1]]]))}"><rect x="${Lp + band * i}" y="${T0}" width="${band}" height="${ch}" fill="transparent" style="cursor:crosshair"/>${r.u ? `<rect x="${(x - bw / 2).toFixed(1)}" y="${yU(r.u).toFixed(1)}" width="${bw.toFixed(1)}" height="${(T0 + ch - yU(r.u)).toFixed(1)}" rx="3" fill="${C[2]}" opacity=".55"/>` : ''}</g>`;
+      if (i % every === 0 || i === n - 1) g += `<text x="${x}" y="${H - 10}" text-anchor="middle" class="xl">${+r.d.slice(8)}${+r.d.slice(8) === 1 || i === 0 ? '/' + +r.d.slice(5, 7) : ''}</text>`; });
+    const path = (k, dash, col) => `<path d="${CD.map((r, i) => `${i ? 'L' : 'M'}${xC(i).toFixed(1)},${yM(r[k]).toFixed(1)}`).join('')}" fill="none" stroke="${col}" stroke-width="2.2"${dash ? ' stroke-dasharray="5 4"' : ''} stroke-linejoin="round" pointer-events="none"/>`;
+    g += path('m', true, C[1]) + path('n', false, C[0]) + CD.map((r, i) => `<circle cx="${xC(i).toFixed(1)}" cy="${yM(r.n).toFixed(1)}" r="2.6" fill="${C[0]}" pointer-events="none"/>`).join('') + '</svg>';
+    return `<div class="chart">${g}</div>` + `<div class="legend"><span><i style="background:${C[2]};opacity:.55"></i>${L('Units sold (left axis)', 'Số kệ bán (trục trái)')}</span><span><i class="ln" style="background:${C[0]}"></i>NMV</span><span><i class="ln dash" style="color:${C[1]}"></i>${L('Mkt fee: promo + ads', 'Mkt fee: khuyến mãi + quảng cáo')}</span><span class="sub">${L('$ on the right axis', '$ theo trục phải')}</span></div>`; })();
   // ---- channels
   const wf = chanPeriod('wf', f, t).a, az = chanPeriod('amz', f, t).a, totN = (wf.net + az.net) || 1;
   const chan = `<div class="sm-chan">${[['Wayfair', wf, C[0]], ['Amazon', az, C[1]]].map(([n, x, col]) => `<div class="sm-ch"><div class="sm-ch-h"><i style="background:${col}"></i><b>${n}</b><span>${pct(x.net / totN)} NMV</span></div><div class="sm-ch-bar"><i style="width:${(x.net / totN * 100).toFixed(1)}%;background:${col}"></i></div><div class="sm-ch-k"><div><span>NMV</span><b>${usd(x.net)}</b></div><div><span>${L('Profit', 'Lợi nhuận')}</span><b class="${x.profit < 0 ? 'neg' : 'pos'}">${usd(x.profit)}</b></div><div><span>${L('Margin', 'Biên')}</span><b>${pct(x.margin, 1)}</b></div><div><span>${L('Units', 'Kệ')}</span><b>${n0(x.units)}</b></div></div></div>`).join('')}</div>`;
@@ -2895,7 +2905,6 @@ function viewSummary0() {
   const DU = new Map(); for (const x of P0.ps) { const r = DU.get(x.date) || { wf: 0, amz: 0, net: 0 }; r[x.ch === 'amz' ? 'amz' : 'wf'] += x.qty; r.net += x.net; DU.set(x.date, r); }
   const days = []; for (let d = t; d >= f; d = addDays(d, -1)) days.push(d);
   const dmax = Math.max(1, ...days.map(d => { const r = DU.get(d); return r ? r.wf + r.amz : 0; }));
-  const dowV = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'], dowE = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], dow = d => (VI() ? dowV : dowE)[new Date(d + 'T00:00:00Z').getUTCDay()];
   const tw = sum(days, d => (DU.get(d) || {}).wf || 0), ta = sum(days, d => (DU.get(d) || {}).amz || 0);
   const dA = [...days].reverse(), cell = (v, k) => `<td class="num${v ? '' : ' z'}"${v && k ? ` style="background:color-mix(in srgb,${k} ${Math.round(12 + 50 * v / dmax)}%,transparent)"` : ''}>${v || '·'}</td>`;
   const rowD = (lbl, fnv, col, cls = '') => `<tr class="${cls}"><th>${col ? `<i class="dot" style="background:${col}"></i>` : ''}${lbl}</th>${dA.map(d => cell(fnv(DU.get(d) || { wf: 0, amz: 0, net: 0 }), col)).join('')}<td class="num tot"><b>${n0(sum(dA, d => fnv(DU.get(d) || { wf: 0, amz: 0, net: 0 })))}</b></td></tr>`;
@@ -2927,12 +2936,12 @@ function viewSummary0() {
   ${tiles}
   ${days.length > 1 ? card(L('Units sold per day', 'Số kệ bán theo ngày'), L('Wayfair and Amazon · scroll down for the full detail by SKU', 'Wayfair và Amazon · kéo xuống dưới để xem chi tiết theo SKU'), dailyTbl, { cls: 'sm-dcard' }) : ''}
   <div class="grid g-2">
-    ${card(mode === 'month' ? L('Last 6 months', '6 tháng gần nhất') : mode === 'week' ? L('Last 8 weeks', '8 tuần gần nhất') : L('Last 14 days', '14 ngày gần nhất'), L('NMV and profit', 'NMV và lợi nhuận'), trend)}
+    ${card(L('Day by day', 'Diễn biến theo ngày'), mode === 'day' ? L('Last 14 days', '14 ngày gần nhất') : R.lbl, combo)}
     ${card(L('By channel', 'Theo kênh'), L('Share of NMV and profit in the period', 'Tỷ trọng NMV và lợi nhuận trong kỳ'), chan)}
   </div>
   <div class="grid g-2">
     ${card(L('SKUs: who earns, who loses', 'SKU: mã nào lãi, mã nào lỗ'), L('Profit after ads in the period', 'Lãi sau quảng cáo trong kỳ'), skuBars)}
-    ${card(L('Stock & inbound', 'Tồn kho & hàng đang về'), L('CastleGate sellable stock today', 'Tồn bán được tại CastleGate hôm nay'), stock)}
+    ${card(L('What sold: product type & size', 'Bán gì: loại sản phẩm & kích thước'), L('Share of units sold in the period', 'Tỷ trọng số kệ bán trong kỳ'), `<div class="sm-donuts"><div><h4>${L('Product type', 'Loại sản phẩm')}</h4>${donut([...groupBy(P0.ps, x => x.type || 'Other')].map(([k, xs]) => ({ label: k, v: sum(xs, x => x.qty) })), { center: n0(a.units), sub: L('units', 'kệ'), max: 5 })}</div><div><h4>${L('Size', 'Kích thước')}</h4>${donut([...groupBy(P0.ps, x => sizeLbl(x.size))].map(([k, xs]) => ({ label: k, v: sum(xs, x => x.qty) })), { center: n0(a.units), sub: L('units', 'kệ'), max: 5 })}</div></div>`)}
   </div>
   <div class="${mode === 'month' ? 'sm-long' : ''}">${salesCard}</div>
   </div>`;

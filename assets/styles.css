@@ -932,3 +932,13 @@ body.snap #smSnap .sm-sales table{width:100%;font-size:12px}body.snap #smSnap .s
 .sm-daily tr.sum th,.sm-daily tr.sum td{font-weight:800;border-top:2px solid var(--line)}
 .sm-daily .tot{position:sticky;right:0;background:var(--glass-strong,#fbf8f4);border-left:1px solid var(--line);min-width:56px}
 body.snap #smSnap .sm-daily table{font-size:11px}body.snap #smSnap .sm-daily th,body.snap #smSnap .sm-daily td{padding:6px 4px}
+.combo .ax{font-size:10px;fill:var(--muted)}.combo .xl{font-size:10.5px;fill:var(--muted)}
+.legend i.ln{width:16px;height:3px;border-radius:2px;vertical-align:3px}
+.legend i.ln.dash{background:repeating-linear-gradient(90deg,currentColor 0 5px,transparent 5px 8px)!important}
+.sm-donuts{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.sm-donuts h4{margin:0 0 6px;font-size:12.5px;color:var(--muted);font-weight:650;text-align:center}
+.sm-donuts svg{max-width:150px;margin:0 auto;display:block}
+@media(max-width:560px){.sm-donuts{grid-template-columns:1fr}}
+.sm-donuts .donut-wrap{display:grid!important;grid-template-columns:1fr!important;gap:8px;justify-items:center}
+.sm-donuts .donut-wrap .chart{max-width:150px;width:100%}
+.sm-donuts .donut-list{width:100%;font-size:12px}
