@@ -942,3 +942,5 @@ body.snap #smSnap .sm-daily table{font-size:11px}body.snap #smSnap .sm-daily th,
 .sm-donuts .donut-wrap{display:grid!important;grid-template-columns:1fr!important;gap:8px;justify-items:center}
 .sm-donuts .donut-wrap .chart{max-width:150px;width:100%}
 .sm-donuts .donut-list{width:100%;font-size:12px}
+.sm-tiles.k3{grid-template-columns:repeat(3,minmax(0,1fr))}
+@media(max-width:900px){.sm-tiles.k3{grid-template-columns:1fr}}
