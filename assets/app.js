@@ -3041,7 +3041,7 @@ function p2Run(key, H, o = {}) {
       const rtl = (pr.retail || base) * (1 + px);
       acc(d, 'u', paid); acc(d, cart ? 'uC' : 'uV', paid); acc(d, 'rev', w * base + a * amzList); acc(d, 'gmv', w * rtl + a * amzList); acc(d, 'nmv', w * wfNmv + a * amzNmv);
       acc(d, 'ngmv', w * rtl * (base ? wfNmv / base : 1) + a * amzNmv); acc(d, 'promo', w * (base - wfNmv) + a * (amzList - amzNmv)); acc(d, 'ads', adsD);
-      acc(d, 'cogs', paid * landed); acc(d, 'fob', paid * fob); acc(d, 'whs', w * ful); acc(d, 'mcf', a * P2.mcf); acc(d, 'plat', a * amzNmv * refRate + a * H.amz.couponU);
+      acc(d, 'cogs', paid * (landed - P2.broker / qAll)); acc(d, 'fob', paid * fob); acc(d, 'whs', w * ful); acc(d, 'mcf', a * P2.mcf); acc(d, 'plat', a * amzNmv * refRate + a * H.amz.couponU);
       acc(d, 'dda', w * wfNmv * 0.04); acc(d, 'ret', w * wfNmv * ret * H.wmr + a * amzNmv * ret + (cart ? paid * ret * landed : 0)); acc(d, 'dmg', (take - paid) * landed + dmgFul);
       if (i >= 90 && stock > 0.0001) { const r = (P2.store.find(([lim]) => i + 1 <= lim) || [0, 1.4])[1], c = stock * ft3 * r / 30.4; storeC += c; acc(d, 'whs', c); addC(addDays(d.slice(0, 7) + '-01', 40), -c, 'cWhs'); }
     }
@@ -3091,7 +3091,7 @@ function viewProj2() {
   const U2 = v => usd(v, 2), B = R.base;
   // ---- hero: three scenario cards
   const hero = `<div class="grid g-3 p2-hero">${KEYS.map(k => { const r = R[k], t = r.T; return `<section class="card glass p2-sc" style="--scc:${COL[k]}"><div class="p2-tag">${NM[k]}</div>
-    <div class="p2-big ${t.profit < 0 ? 'neg' : ''}">${usd(t.profit)}</div><div class="sub">${L('Contribution profit', 'Lợi nhuận đóng góp')} · ${pct(t.margin, 1)} ${L('of NMV', 'trên NMV')}</div>
+    <div class="p2-big ${t.profit < -0.5 ? 'neg' : ''}">${usd(Math.abs(t.profit) < 0.5 ? 0 : t.profit)}</div><div class="sub">${L('Contribution profit', 'Lợi nhuận đóng góp')} · ${pct(t.margin, 1)} ${L('of NMV', 'trên NMV')}</div>
     <div class="p2-kv"><span>Revenue</span><b>${usd(t.gross)}</b><span>NMV</span><b>${usd(t.nmv)}</b><span>${L('Units sold', 'Số lượng bán')}</span><b>${n0(t.sold)} / ${n0(t.qty)}</b><span>${L('Sold out', 'Bán hết sau')}</span><b>${r.W} ${L('days', 'ngày')} · ${dV(r.sellout)}</b><span>${L('Sold in 90 free days', 'Bán trong 90 ngày miễn phí')}</span><b>${pct(t.sold90 / Math.max(t.sold, 1e-9))}</b><span>${L('Avg discount vanity / cart (WF)', 'Giảm giá TB vanity / kệ (WF)')}</span><b>${pct(t.vanDisc, 1)} / ${pct(r.cart.dk || 0, 1)}</b><span>${L('Cash payback', 'Hoàn vốn tiền mặt')}</span><b>${r.pay ? mLabel(r.pay) : L('after Aug ’27', 'sau 8/2027')}</b></div>
     <div class="sub">${L('Received by Wayfair', 'Wayfair nhập kho')} ${dV(r.start)} · ${L('free storage until', 'miễn phí lưu kho tới')} ${dV(r.free)}</div></section>`; }).join('')}</div>`;
   // ---- timeline
@@ -3185,7 +3185,7 @@ function viewProj2() {
     ['Warehousing Fee', o => -o.cWhs, 'u', 0, L('CastleGate unloading, fulfillment, storage — billed the following month', 'CastleGate bốc dỡ, fulfill, lưu kho — tính tiền tháng sau')],
     ['Shipping Fee (Fulfill Amz)', o => -o.cMcf, 'u', 0, L('Multichannel, billed the following month', 'Multichannel, tính tiền tháng sau')],
     ['Ads Spend', o => -o.cAds, 'u'], ['Platform Fee (fixed)', o => -o.cFix, 'u', 0, L('Partner Home access + Amazon plan', 'Phí Partner Home + gói Amazon')],
-    ['Net Cash Flow', o => cfIn(o) - cfOut(o), 'u', 1],
+    ['Net Cash Flow', o => cfIn(o) + cfOut(o), 'u', 1],
   ];
   const fmtV = (v, f) => f === 'p' ? pct(v, 1) : f === 'n' ? n0(v) : usd(v);
   const mTable = (rowsDef, k, cum) => { const r = R[k]; let run = cum ? r.cum[r.months.indexOf('2026-12')] : 0;
