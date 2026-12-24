@@ -971,3 +971,10 @@ body.snap #smSnap .sm-daily table{font-size:11px}body.snap #smSnap .sm-daily th,
 .p2-pf.wf{background:color-mix(in srgb,var(--s1) 22%,transparent)}.p2-pf.amz{background:color-mix(in srgb,var(--s3) 22%,transparent)}
 .p2-iss{margin:0;padding-left:18px;line-height:1.6}
 @media (max-width:760px){.p2-unit{grid-template-columns:1fr}}
+
+.p2-sw{display:flex;gap:8px;margin:0 0 12px;flex-wrap:wrap}
+.p2-sw-b{display:inline-flex;align-items:center;gap:6px;padding:6px 14px;border-radius:99px;border:1px solid var(--grid);background:transparent;color:var(--ink);font:600 13px var(--font);cursor:pointer}
+.p2-sw-b i.sw{display:inline-block;width:9px;height:9px;border-radius:3px}
+.p2-tbls[data-k=worst] .p2-sw-b[data-k=worst],.p2-tbls[data-k=base] .p2-sw-b[data-k=base],.p2-tbls[data-k=best] .p2-sw-b[data-k=best]{background:var(--ink);color:var(--bg,#fff)}
+.p2-k{display:none}.p2-tbls[data-k=worst] .p2-k-worst,.p2-tbls[data-k=base] .p2-k-base,.p2-tbls[data-k=best] .p2-k-best{display:block}
+.p2-mt tr.b td{font-weight:700}.p2-mt td.sub{max-width:360px;white-space:normal}

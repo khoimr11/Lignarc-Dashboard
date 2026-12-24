@@ -2972,8 +2972,8 @@ const P2 = {
   // Scenarios are defined by how fast the shipment sells out, counted from the day Wayfair receives it into CastleGate.
   // Base: sold out in 90 days and breaks even (the promotion depth is solved). Best: faster, same price, better execution. Worst: up to ~4 months, deeper promotion.
   sc: {
-    worst: { recv: 5, days: 115, ddAdd: 0.05, adsV: 0.08, adsCartWf: 15, adsAmz: 14, refDisc: false, dmgV: 0.14, dmgC: 0.04, retV: 0.05, retC: 0.05, ttV: 2, ttC: 3, dutyV: 0.25, dutyC: 0.25 },
-    base:  { recv: 5, days: 90, solve: true, adsV: null, adsCartWf: null, adsAmz: null, refDisc: true, dmgV: 0.09, dmgC: 0.02, retV: null, retC: null, ttV: 1, ttC: 1, dutyV: 0.25, dutyC: 0.25 },
+    worst: { recv: 5, days: 115, ddAdd: 0.05, adsV: 0.08, adsCartWf: 15, adsAmz: 14, refDisc: false, dmgV: 0.14, dmgC: 0.04, retV: 0.05, retC: 0.05, ttV: 0, ttC: 0, dutyV: 0.25, dutyC: 0.25 },
+    base:  { recv: 5, days: 90, solve: true, adsV: null, adsCartWf: null, adsAmz: null, refDisc: true, dmgV: 0.09, dmgC: 0.02, retV: null, retC: null, ttV: 0, ttC: 0, dutyV: 0.25, dutyC: 0.25 },
     best:  { recv: 3, days: 75, ddAdd: 0, adsV: 0.045, adsCartWf: 6, adsAmz: 8, refDisc: true, dmgV: 0.04, dmgC: 0.01, retV: 0.02, retC: 0.015, ttV: 0, ttC: 0, dutyV: 0.25, dutyC: 0.25 },
   },
 };
@@ -3008,7 +3008,10 @@ function p2Run(key, H, o = {}) {
   const retV = sc.retV ?? H.brr, retC = sc.retC ?? H.amz.retRate;
   const start = addDays(P2.eta, sc.recv), end = P2.end, free = addDays(start, 89), sellout = addDays(start, W - 1);
   const months = []; for (let m = '2026-11'; m <= end.slice(0, 7); m = addDays(m + '-01', 32).slice(0, 7)) months.push(m);
-  const cash = Object.fromEntries(months.map(m => [m, 0])), units = Object.fromEntries(months.map(m => [m, { wf: 0, amz: 0, v: 0 }])), addC = (d, v) => { const m = d.slice(0, 7); if (cash[m] != null) cash[m] += v; else if (m > end.slice(0, 7)) cash[months[months.length - 1]] += v; };
+  const cash = Object.fromEntries(months.map(m => [m, 0])), units = Object.fromEntries(months.map(m => [m, { wf: 0, amz: 0, v: 0 }]));
+  const MK = ['u', 'uV', 'uC', 'rev', 'gmv', 'nmv', 'ngmv', 'promo', 'ads', 'cogs', 'fob', 'whs', 'mcf', 'plat', 'dda', 'ret', 'dmg', 'cIn', 'cLog', 'cDuty', 'cWhs', 'cMcf', 'cAds', 'cFix'];
+  const Mo = Object.fromEntries(months.map(m => [m, Object.fromEntries(MK.map(k => [k, 0]))])), acc = (d, k, v) => { const m = d.slice(0, 7); (Mo[m] || Mo[months[months.length - 1]])[k] += v; };
+  const addC = (d, v, k) => { const m = d.slice(0, 7); if (cash[m] != null) cash[m] += v; else if (m > end.slice(0, 7)) cash[months[months.length - 1]] += v; if (k) acc(m > end.slice(0, 7) ? months[months.length - 1] : d, k, v); };
   const T = { gross: 0, promo: 0, nmv: 0, dda: 0, ref: 0, coupon: 0, fob: 0, duty: 0, customs: 0, freight: 0, unload: 0, ful: 0, mcf: 0, ads: 0, dmg: 0, ret: 0, tt: 0, store: 0, fixed: 0, sold: 0, sold90: 0, left: 0, leftVal: 0, qty: 0, wfU: 0, amzU: 0, dmgU: 0, ttU: 0 };
   const rows = [], clamp = v => Math.min(0.85, Math.max(0, v));
   const ttList = ['V96I', 'CQ6J', '52N8', 'KFFX'];
@@ -3028,11 +3031,19 @@ function p2Run(key, H, o = {}) {
       stock -= take; sold += paid; dmgU += take - paid; if (i < 90) sold90 += paid;
       const a = paid * share, w = paid - a; wfU += w; amzU += a; const m = d.slice(0, 7); if (units[m]) { units[m].wf += w; units[m].amz += a; if (!cart) units[m].v += paid; }
       // cash timing: Wayfair pays 61 days after shipping, Amazon ~14 days; CastleGate bills the next month; ads same month
-      addC(addDays(d, 61), w * wfNmv * 0.96 * (1 - ret * H.wmr));
-      addC(addDays(d, 14), a * amzNmv * (1 - refRate - ret) - a * H.amz.couponU);
-      addC(addDays(d.slice(0, 7) + '-01', 40), -(w * ful + a * P2.mcf + (take - paid) * ful));
-      addC(d, -(cart ? w * adsCartWf + a * adsAmz : w * base * adsV));
-      if (i >= 90 && stock > 0.0001) { const r = (P2.store.find(([lim]) => i + 1 <= lim) || [0, 1.4])[1], c = stock * ft3 * r / 30.4; storeC += c; addC(addDays(d.slice(0, 7) + '-01', 40), -c); }
+      const adsD = cart ? w * adsCartWf + a * adsAmz : w * base * adsV, dmgFul = (take - paid) * (cart ? ful * (1 - share) + P2.mcf * share : ful);
+      addC(addDays(d, 61), w * wfNmv * 0.96 * (1 - ret * H.wmr), 'cIn');
+      addC(addDays(d, 14), a * amzNmv * (1 - refRate - ret) - a * H.amz.couponU, 'cIn');
+      addC(addDays(d.slice(0, 7) + '-01', 40), -(w * ful + (take - paid) * ful), 'cWhs');
+      addC(addDays(d.slice(0, 7) + '-01', 40), -a * P2.mcf, 'cMcf');
+      addC(d, -adsD, 'cAds');
+      // accrual (by sale month), as in the sheet's Summary PnL
+      const rtl = (pr.retail || base) * (1 + px);
+      acc(d, 'u', paid); acc(d, cart ? 'uC' : 'uV', paid); acc(d, 'rev', w * base + a * amzList); acc(d, 'gmv', w * rtl + a * amzList); acc(d, 'nmv', w * wfNmv + a * amzNmv);
+      acc(d, 'ngmv', w * rtl * (base ? wfNmv / base : 1) + a * amzNmv); acc(d, 'promo', w * (base - wfNmv) + a * (amzList - amzNmv)); acc(d, 'ads', adsD);
+      acc(d, 'cogs', paid * landed); acc(d, 'fob', paid * fob); acc(d, 'whs', w * ful); acc(d, 'mcf', a * P2.mcf); acc(d, 'plat', a * amzNmv * refRate + a * H.amz.couponU);
+      acc(d, 'dda', w * wfNmv * 0.04); acc(d, 'ret', w * wfNmv * ret * H.wmr + a * amzNmv * ret + (cart ? paid * ret * landed : 0)); acc(d, 'dmg', (take - paid) * landed + dmgFul);
+      if (i >= 90 && stock > 0.0001) { const r = (P2.store.find(([lim]) => i + 1 <= lim) || [0, 1.4])[1], c = stock * ft3 * r / 30.4; storeC += c; acc(d, 'whs', c); addC(addDays(d.slice(0, 7) + '-01', 40), -c, 'cWhs'); }
     }
     stock = Math.max(0, stock);
     const gross = wfU * base + amzU * amzList, nmv = wfU * wfNmv + amzU * amzNmv;
@@ -3046,11 +3057,11 @@ function p2Run(key, H, o = {}) {
     rows.push(r);
     T.gross += r.gross; T.nmv += r.nmv; T.dda += r.dda; T.ref += r.ref; T.coupon += r.coupon; T.fob += r.fobSold; T.duty += r.dutySold; T.freight += r.freightSold; T.unload += r.unloadAll; T.ful += r.fulC; T.mcf += r.mcfC; T.ads += r.ads; T.dmg += r.dmgC; T.ret += r.retC; T.tt += r.ttC; T.store += r.store;
     T.sold += sold; T.sold90 += sold90; T.qty += q; T.wfU += wfU; T.amzU += amzU; T.dmgU += dmgU; T.ttU += tt;
-    addC('2026-11-15', -q * fob); addC('2027-01-08', -q * logi); addC(addDays(P2.eta, -4), -q * fob * (duty + P2.mpfHmf)); addC(addDays(start.slice(0, 7) + '-01', 40), -q * unload);
+    addC('2026-11-15', -q * fob); addC('2027-01-08', -q * logi, 'cLog'); addC(addDays(P2.eta, -4), -q * fob * (duty + P2.mpfHmf), 'cDuty'); addC(addDays(start.slice(0, 7) + '-01', 40), -q * unload, 'cWhs'); acc(start, 'whs', q * unload);
   }
-  addC(addDays(P2.eta, -4), -P2.broker);
+  addC(addDays(P2.eta, -4), -P2.broker, 'cDuty'); acc(start, 'cogs', P2.broker);
   const selling = months.filter(m => m >= start.slice(0, 7) && m <= sellout.slice(0, 7));
-  T.fixed = selling.length * (P2.fixed.wf + P2.fixed.amz); selling.forEach(m => { cash[m] -= P2.fixed.wf + P2.fixed.amz; });
+  T.fixed = selling.length * (P2.fixed.wf + P2.fixed.amz); selling.forEach(m => { cash[m] -= P2.fixed.wf + P2.fixed.amz; Mo[m].cFix -= P2.fixed.wf + P2.fixed.amz; Mo[m].plat += P2.fixed.wf + P2.fixed.amz; });
   T.promo = T.gross - T.nmv; T.customs = P2.broker; T.cogs = T.fob + T.duty + T.freight + T.customs;
   T.profit = T.nmv - T.dda - T.ref - T.coupon - T.cogs - T.unload - T.ful - T.mcf - T.ads - T.dmg - T.ret - T.tt - T.store - T.fixed;
   T.margin = T.nmv ? T.profit / T.nmv : 0;
@@ -3058,7 +3069,7 @@ function p2Run(key, H, o = {}) {
   T.vanDisc = sum(vr, r => r.wfU * r.base) ? 1 - sum(vr, r => r.wfU * r.wfNmv) / sum(vr, r => r.wfU * r.base) : 0;
   let c = 0; const cum = months.map(m => (c += cash[m]));
   const pay = months.find((m, i) => i > 0 && cum[i] >= 0 && cum[i - 1] < 0) || null, trough = Math.min(...cum);
-  return { key, sc, W, dd, start, free, sellout, T, rows, cart: cr, months, cash, cum, pay, trough, units, adsV, adsCartWf, adsAmz, retV, retC };
+  return { key, sc, W, dd, start, free, sellout, T, rows, cart: cr, Mo, months, cash, cum, pay, trough, units, adsV, adsCartWf, adsAmz, retV, retC };
 }
 // bisection: find x in [lo, hi] where p2Run(...).T.profit crosses zero (profit falls as x rises when dir = -1)
 function p2Solve(key, H, field, lo, hi, base = {}) {
@@ -3099,7 +3110,6 @@ function viewProj2() {
     [L('Ads — cart per unit (WF / AMZ)', 'Quảng cáo kệ / unit (WF / AMZ)'), k => `${U2(R[k].adsCartWf)} / ${U2(R[k].adsAmz)}`, L(`Actual: Wayfair ${U2(H.cartWf.q ? H.cartWf.ads / H.cartWf.q : 0)}, Amazon ${U2(H.amz.adsU)} per unit`, `Thực tế: Wayfair ${U2(H.cartWf.q ? H.cartWf.ads / H.cartWf.q : 0)}, Amazon ${U2(H.amz.adsU)} mỗi unit`)],
     [L('Damage rate (vanity / cart)', 'Tỷ lệ hàng hư (vanity / kệ)'), k => `${pc(P2.sc[k].dmgV)} / ${pc(P2.sc[k].dmgC)}`, L('Each damaged unit: Wayfair charges it back and ships a replacement → one unit lost + fulfillment.', 'Mỗi lần hư: Wayfair trừ tiền và gửi bù → mất 1 unit + phí fulfill.')],
     [L('Returns (vanity / cart)', 'Hoàn hàng (vanity / kệ)'), k => `${pc(R[k].retV)} / ${pc(R[k].retC)}`, L(`Wayfair buyer remorse ${pc(H.brr)}, Wayfair-managed returns deduct ${pct(H.wmr)} of the wholesale; Amazon refunds ${pc(H.amz.retRate)}`, `Wayfair khách đổi ý ${pc(H.brr)}, Wayfair-Managed Returns trừ ${pct(H.wmr)} giá sỉ; Amazon hoàn tiền ${pc(H.amz.retRate)}`)],
-    [L('Tried & True samples (vanity / cart)', 'Mẫu Tried & True (vanity / kệ)'), k => `${P2.sc[k].ttV} / ${P2.sc[k].ttC}`, L('Units Wayfair takes for free reviews — not paid. New SKU V96I first', 'Hàng Wayfair lấy làm mẫu review — không được thanh toán. Ưu tiên SKU mới V96I')],
     [L('Import duty (vanity / cart)', 'Thuế nhập khẩu (vanity / kệ)'), k => `${pct(P2.sc[k].dutyV)} / ${pct(P2.sc[k].dutyC)}`, L('Section 232 at 25%: the vessel left Vietnam in Nov 2026, before the 1 Jan 2027 step-up', 'Section 232 25%: tàu rời Việt Nam 11/2026, trước mốc tăng 1/1/2027')],
   ];
   const drvT = `<div class="tbl-wrap"><table class="tbl p2-drv"><thead><tr><th>${L('Driver', 'Yếu tố')}</th>${KEYS.map(k => `<th class="num"><i class="sw" style="background:${COL[k]}"></i>${NM[k].split(' ')[0]}</th>`).join('')}<th>${L('Basis', 'Căn cứ')}</th></tr></thead><tbody>${drv.map(([l, f, b]) => `<tr><td><b>${l}</b></td>${KEYS.map(k => `<td class="num">${f(k)}</td>`).join('')}<td class="sub">${b}</td></tr>`).join('')}</tbody></table></div>`;
@@ -3109,7 +3119,7 @@ function viewProj2() {
     [L('Wayfair DDA 4%', 'Phí DDA Wayfair 4%'), t => -t.dda], [L('Amazon referral + coupon fees', 'Phí giới thiệu + coupon Amazon'), t => -(t.ref + t.coupon)],
     [L('FOB (units sold)', 'FOB (hàng đã bán)'), t => -t.fob], [L('Import duty + MPF/HMF', 'Thuế nhập khẩu + MPF/HMF'), t => -t.duty], [L('Ocean freight + drayage', 'Cước biển + kéo container'), t => -t.freight], [L('Customs broker / ISF', 'Môi giới hải quan / ISF'), t => -t.customs],
     [L('CastleGate unloading (induction)', 'Bốc dỡ nhập kho CastleGate'), t => -t.unload], [L('CastleGate fulfillment (Wayfair orders)', 'Phí fulfill CastleGate (đơn Wayfair)'), t => -t.ful], [L('Multichannel pick & ship (Amazon)', 'Multichannel pick & ship (Amazon)'), t => -t.mcf],
-    [L('CastleGate storage after 90 days', 'Lưu kho CastleGate sau 90 ngày'), t => -t.store], ['Ads', t => -t.ads], [L('Damage / incidents', 'Hàng hư / sự cố'), t => -t.dmg], [L('Returns', 'Hoàn hàng'), t => -t.ret], [L('Tried & True samples', 'Mẫu Tried & True'), t => -t.tt],
+    [L('CastleGate storage after 90 days', 'Lưu kho CastleGate sau 90 ngày'), t => -t.store], ['Ads', t => -t.ads], [L('Damage / incidents', 'Hàng hư / sự cố'), t => -t.dmg], [L('Returns', 'Hoàn hàng'), t => -t.ret],
     [L('Platform fixed fees (allocated)', 'Phí cố định nền tảng (phân bổ)'), t => -t.fixed], [L('Contribution profit', 'Lợi nhuận đóng góp'), t => t.profit, 1], [L('Margin on NMV', 'Biên lợi nhuận / NMV'), t => t.margin, 1, 'pct']];
   const plT = `<div class="tbl-wrap"><table class="tbl p2-pl"><thead><tr><th>${L('Whole shipment', 'Cả lô hàng')}</th>${KEYS.map(k => `<th class="num"><i class="sw" style="background:${COL[k]}"></i>${NM[k]}</th>`).join('')}</tr></thead><tbody>${pl.map(([l, f, b, fm]) => `<tr class="${b ? 'b' : ''}"><td>${l}</td>${KEYS.map(k => { const v = f(R[k].T); return `<td class="num ${v < 0 && !fm ? 'neg' : ''}">${fm === 'pct' ? pct(v, 1) : usd(v)}</td>`; }).join('')}</tr>`).join('')}</tbody></table></div>`;
   // ---- charts
@@ -3124,7 +3134,7 @@ function viewProj2() {
     `<div class="grid g-2">${donut([{ label: 'Amazon FBM (Multichannel)', v: H.amzU, color: C[2] }, { label: 'Wayfair', v: H.wfU, color: C[0] }], { center: pct(H.split), sub: 'Amazon' })}${splitT}</div>
     <div class="p2-unit"><div><b>Wayfair</b><span>${L('wholesale', 'giá sỉ')} ${U2(cart.wfNmv)} − DDA − fulfill ${U2(P2.ful(0))} − ads ${U2(B.adsCartWf)}</span><em class="${cartWfC < 0 ? 'neg' : ''}">${U2(cartWfC)} ${L('before COGS', 'trước giá vốn')}</em></div><div><b>Amazon</b><span>${L('net', 'thực nhận')} ${U2(cart.amzNmv)} − referral − MCF ${U2(P2.mcf)} − ads ${U2(B.adsAmz)}</span><em class="${cartAmzC < 0 ? 'neg' : ''}">${U2(cartAmzC)} ${L('before COGS', 'trước giá vốn')}</em></div><div><b>${L('Landed cost', 'Giá vốn về kho')}</b><span>${L('FOB + duty + freight (Base)', 'FOB + thuế + cước (Base)')}</span><em>${U2(cart.landed)}</em></div></div>`);
   // ---- SKU table (Base)
-  const skuT = `<div class="tbl-wrap"><table class="tbl p2-sku"><thead><tr><th>SKU</th><th class="num">${L('Qty', 'SL')}</th><th class="num">${L('Plan M1–M4', 'Plan T1–T4')}</th><th class="num">${L('Sold ≤ 90 days', 'Bán ≤ 90 ngày')}</th><th class="num">Tried &amp; True</th><th class="num">${L('Wholesale', 'Giá sỉ')}</th><th class="num">${L('Landed cost', 'Giá vốn về kho')}</th><th class="num">${L('Fulfill / unit', 'Fulfill / unit')}</th><th class="num">NMV</th><th class="num">${L('Profit', 'Lãi/lỗ')}</th><th class="num">${L('Profit / unit', 'Lãi / unit')}</th></tr></thead><tbody>${B.rows.map(r => `<tr><td><b>${esc(r.s)}</b><div class="sub">${esc(String(r.name).slice(0, 46))}</div></td><td class="num">${n0(r.q)}</td><td class="num">${(P2.plan[r.s] || []).join(' · ')}</td><td class="num">${n0(r.sold90)}</td><td class="num">${n0(r.tt)}</td><td class="num">${U2(r.wfNmv)}${r.cart ? `<div class="sub">AMZ ${U2(r.amzNmv)}</div>` : ''}</td><td class="num">${U2(r.landed)}</td><td class="num">${U2(r.ful)}${r.cart ? `<div class="sub">MCF ${U2(P2.mcf)}</div>` : ''}</td><td class="num">${usd(r.nmv)}</td><td class="num ${r.profit < 0 ? 'neg' : ''}">${usd(r.profit)}</td><td class="num ${r.profit < 0 ? 'neg' : ''}">${r.sold ? U2(r.profit / r.sold) : '—'}</td></tr>`).join('')}</tbody></table></div>`;
+  const skuT = `<div class="tbl-wrap"><table class="tbl p2-sku"><thead><tr><th>SKU</th><th class="num">${L('Qty', 'SL')}</th><th class="num">${L('Plan M1–M4', 'Plan T1–T4')}</th><th class="num">${L('Sold ≤ 90 days', 'Bán ≤ 90 ngày')}</th><th class="num">${L('Sold', 'Đã bán')}</th><th class="num">${L('Wholesale', 'Giá sỉ')}</th><th class="num">${L('Landed cost', 'Giá vốn về kho')}</th><th class="num">${L('Fulfill / unit', 'Fulfill / unit')}</th><th class="num">NMV</th><th class="num">${L('Profit', 'Lãi/lỗ')}</th><th class="num">${L('Profit / unit', 'Lãi / unit')}</th></tr></thead><tbody>${B.rows.map(r => `<tr><td><b>${esc(r.s)}</b><div class="sub">${esc(String(r.name).slice(0, 46))}</div></td><td class="num">${n0(r.q)}</td><td class="num">${(P2.plan[r.s] || []).join(' · ')}</td><td class="num">${n0(r.sold90)}</td><td class="num">${n0(r.sold)}</td><td class="num">${U2(r.wfNmv)}${r.cart ? `<div class="sub">AMZ ${U2(r.amzNmv)}</div>` : ''}</td><td class="num">${U2(r.landed)}</td><td class="num">${U2(r.ful)}${r.cart ? `<div class="sub">MCF ${U2(P2.mcf)}</div>` : ''}</td><td class="num">${usd(r.nmv)}</td><td class="num ${r.profit < 0 ? 'neg' : ''}">${usd(r.profit)}</td><td class="num ${r.profit < 0 ? 'neg' : ''}">${r.sold ? U2(r.profit / r.sold) : '—'}</td></tr>`).join('')}</tbody></table></div>`;
   // ---- fee checklist
   const fee = (p, n, v, src) => `<tr><td><span class="p2-pf ${p}">${p === 'wf' ? 'Wayfair' : p === 'amz' ? 'Amazon' : L('Both', 'Cả 2')}</span></td><td><b>${n}</b></td><td class="num">${v}</td><td class="sub">${src}</td></tr>`;
   const fees = `<div class="tbl-wrap"><table class="tbl p2-fees"><thead><tr><th></th><th>${L('Cost', 'Chi phí')}</th><th class="num">${L('Rate used', 'Mức áp dụng')}</th><th>${L('Source', 'Nguồn')}</th></tr></thead><tbody>
@@ -3139,7 +3149,6 @@ function viewProj2() {
     ${fee('wf', L('Promotion funding', 'Promotion (giảm giá)'), pct(H.vanDisc, 1) + L(' vanity · ', ' vanity · ') + pct(H.disc('5C8N') ?? 0.44, 0) + L(' cart', ' kệ'), L('Actual wholesale paid vs base cost, Oct–Dec', 'Giá sỉ thực nhận so với base cost, 10–12'))}
     ${fee('wf', L('Incident chargebacks', 'Trừ tiền sự cố'), L('≈ full wholesale per damaged unit', '≈ toàn bộ giá sỉ mỗi unit hư'), L('Partner Home › Incidents', 'Partner Home › Incidents'))}
     ${fee('wf', L('Wayfair-managed returns', 'Hoàn hàng do Wayfair xử lý'), pct(H.wmr) + L(' of wholesale', ' giá sỉ'), L('Returns programme credit deduction', 'Khoản trừ theo chương trình hoàn hàng'))}
-    ${fee('wf', 'Tried & True', L('unit given free', 'tặng hàng mẫu'), L('Not paid by Wayfair', 'Wayfair không trả tiền'))}
     ${fee('amz', L('Referral fee', 'Phí giới thiệu'), pct(H.amz.refBase, 1) + ' − ⅔', L('Settlements: new-seller incentive refunds ⅔ of the fee; Worst assumes it ends', 'Settlement: ưu đãi seller mới hoàn ⅔ phí; Worst giả định hết ưu đãi'))}
     ${fee('amz', L('Promotions & coupons', 'Khuyến mãi & coupon'), pct(H.amz.promoRate, 1) + ' + ' + U2(H.amz.couponU) + '/unit', L('Promo rebates and coupon fees in settlements', 'Promo rebate và phí coupon trong settlement'))}
     ${fee('all', 'Ads', L(`vanity ${pct(B.adsV, 1)} · cart ${U2(B.adsCartWf)} WF / ${U2(B.adsAmz)} AMZ`, `vanity ${pct(B.adsV, 1)} · kệ ${U2(B.adsCartWf)} WF / ${U2(B.adsAmz)} AMZ`), L('Wayfair Sponsored Products report; Amazon ProductAdsPayment', 'Báo cáo Wayfair Sponsored Products; Amazon ProductAdsPayment'))}
@@ -3149,8 +3158,45 @@ function viewProj2() {
     L('<b>D9YA</b>: the sheet uses base cost $786.88 and DDA $31.48 (copied from QKWX); the real base cost is $229.50 and the actual wholesale ~$168.', '<b>D9YA</b>: sheet đang dùng base cost $786.88 và DDA $31.48 (copy từ QKWX); base cost đúng là $229.50, giá sỉ thực tế ~$168.'),
     L(`<b>Duty</b>: the projection uses 25% because the vessel left in Nov 2026. If US Customs applies the 50% rate at entry (22 Jan 2027), Base drops by ${usd(dutyHit)} — confirm the rate with the customs broker before entry.`, `<b>Thuế</b>: projection tính 25% vì tàu rời cảng 11/2026. Nếu hải quan Mỹ áp 50% khi nhập khẩu (22/1/2027), Base giảm ${usd(dutyHit)} — cần broker xác nhận mức thuế trước ngày nhập.`),
     L('<b>ETA</b>: the plan assumed 19 Jan; Partner Home now shows 26 Jan at the warehouse (trans-shipment in Ningbo and Cartagena). The 90 free days end around ' + dV(B.free) + '.', '<b>ETA</b>: plan tính 19/1; Partner Home hiện ghi 26/1 tới kho (chuyển tải Ningbo và Cartagena). 90 ngày miễn phí kết thúc khoảng ' + dV(B.free) + '.'),
-    L('<b>Not in the sheet</b>: CastleGate unloading, fulfillment per order, Multichannel $21.54/order for Amazon, Tried & True samples, incident chargebacks, Wayfair-managed returns and platform fixed fees.', '<b>Sheet chưa có</b>: phí bốc dỡ CastleGate, phí fulfill mỗi đơn, Multichannel $21.54/đơn Amazon, hàng mẫu Tried & True, trừ tiền sự cố, hoàn hàng do Wayfair xử lý và phí cố định nền tảng.'),
+    L('<b>Not in the sheet</b>: CastleGate unloading, fulfillment per order, Multichannel $21.54/order for Amazon, incident chargebacks, Wayfair-managed returns and platform fixed fees.', '<b>Sheet chưa có</b>: phí bốc dỡ CastleGate, phí fulfill mỗi đơn, Multichannel $21.54/đơn Amazon, trừ tiền sự cố, hoàn hàng do Wayfair xử lý và phí cố định nền tảng.'),
   ];
+  // ---- monthly tables like the sheet: Summary PnL 26+27 and Cashflow 26+27, months 1–4 of 2027
+  const MM = ['2027-01', '2027-02', '2027-03', '2027-04'], tot = (r, f) => sum(MM, m => f(r.Mo[m])), rt = (a, b) => b ? a / b : 0;
+  const gp = o => o.nmv - o.cogs, pf = o => gp(o) - o.ads - o.whs - o.mcf - o.plat - o.dda - o.ret - o.dmg;
+  const pnlRows = [
+    ['Unit', o => o.u, 'n'], ['Rev', o => o.rev, 'u', 1], ['GMV', o => o.gmv, 'u'], ['Net Rev', o => o.nmv, 'u', 1], ['Net GMV', o => o.ngmv, 'u'],
+    ['MKT Spend', o => o.promo + o.ads, 'u'], ['MKT/REV', o => rt(o.promo + o.ads, o.rev), 'p'], ['Promo Spend', o => o.promo, 'u'], ['Promo/REV', o => rt(o.promo, o.rev), 'p'], ['Ads Spend', o => o.ads, 'u'], ['Ads/REV', o => rt(o.ads, o.rev), 'p'],
+    ['COGS', o => o.cogs, 'u', 0, L('FOB + duty 25% + freight + customs, for units sold', 'FOB + thuế 25% + cước + hải quan, theo hàng đã bán')],
+    [L('Warehousing Fee (CastleGate)', 'Warehousing Fee (CastleGate)'), o => o.whs, 'u', 0, L('Unloading + fulfillment per Wayfair order + storage after 90 days', 'Bốc dỡ + fulfill mỗi đơn Wayfair + lưu kho sau 90 ngày')],
+    ['Shipping Fee (Fulfill Amz)', o => o.mcf, 'u', 0, L('Multichannel pick & ship per Amazon order', 'Multichannel pick & ship mỗi đơn Amazon')],
+    ['Platform Fee', o => o.plat, 'u', 0, L('Amazon referral + coupon fees + Partner Home and Amazon plan fees', 'Phí giới thiệu + coupon Amazon + phí Partner Home và gói Amazon')],
+    ['DDA Fee', o => o.dda, 'u', 0, L('4% of Wayfair wholesale', '4% giá sỉ Wayfair')], ['Return', o => o.ret, 'u'], [L('Damage / incidents', 'Hàng hư / sự cố'), o => o.dmg, 'u', 0, L('Not in the sheet: replacement unit + fulfillment', 'Sheet chưa có: unit gửi bù + phí fulfill')],
+    ['Gross Profit', gp, 'u', 1, L('Net Rev − COGS', 'Net Rev − COGS')], ['GPM', o => rt(gp(o), o.nmv), 'p', 0, L('on Net Rev', 'trên Net Rev')], ['Profit', pf, 'u', 1], ['PM', o => rt(pf(o), o.nmv), 'p', 0, L('on Net Rev', 'trên Net Rev')],
+    ['FOB', o => o.fob, 'u', 0, L('FOB of units sold', 'FOB của hàng đã bán')], ['Kệ 3 tầng Unit', o => o.uC, 'n'], ['Unit Vanity', o => o.uV, 'n'],
+  ];
+  const cfIn = o => o.cIn, cfOut = o => o.cLog + o.cDuty + o.cWhs + o.cMcf + o.cAds + o.cFix;
+  const cfRows = [
+    ['Cash Inflow', cfIn, 'u', 1, L('Wayfair pays 61 days after shipping (after DDA and returns); Amazon ~14 days (after fees and refunds)', 'Wayfair trả sau 61 ngày kể từ ngày giao (đã trừ DDA, hoàn hàng); Amazon ~14 ngày (đã trừ phí, hoàn tiền)')],
+    ['Unit', o => o.u, 'n'], ['Rev', o => o.rev, 'u'], ['Net Rev', o => o.nmv, 'u'],
+    ['Cash Outflow', o => -cfOut(o), 'u', 1],
+    ['Purchasing Plan (FOB)', o => 0, 'u', 0, L(`FOB ${usd(sum(po.items, i => i[1] * i[2]))} already paid in Nov 2026`, `FOB ${usd(sum(po.items, i => i[1] * i[2]))} đã trả 11/2026`)],
+    ['Logistic Cost', o => -o.cLog, 'u', 0, L('CastleGate Transportation invoice, due 8 Jan 2027', 'Hóa đơn CastleGate Transportation, hạn 8/1/2027')],
+    ['New Duty from Trump', o => -o.cDuty, 'u', 0, L('Section 232 25% + MPF/HMF + broker, paid at entry', 'Section 232 25% + MPF/HMF + broker, trả khi nhập khẩu')],
+    ['Warehousing Fee', o => -o.cWhs, 'u', 0, L('CastleGate unloading, fulfillment, storage — billed the following month', 'CastleGate bốc dỡ, fulfill, lưu kho — tính tiền tháng sau')],
+    ['Shipping Fee (Fulfill Amz)', o => -o.cMcf, 'u', 0, L('Multichannel, billed the following month', 'Multichannel, tính tiền tháng sau')],
+    ['Ads Spend', o => -o.cAds, 'u'], ['Platform Fee (fixed)', o => -o.cFix, 'u', 0, L('Partner Home access + Amazon plan', 'Phí Partner Home + gói Amazon')],
+    ['Net Cash Flow', o => cfIn(o) - cfOut(o), 'u', 1],
+  ];
+  const fmtV = (v, f) => f === 'p' ? pct(v, 1) : f === 'n' ? n0(v) : usd(v);
+  const mTable = (rowsDef, k, cum) => { const r = R[k]; let run = cum ? r.cum[r.months.indexOf('2026-12')] : 0;
+    const cumRow = cum ? `<tr class="b"><td>Cumulative</td>${MM.map(m => { run += r.cash[m]; return `<td class="num ${run < 0 ? 'neg' : ''}">${usd(run)}</td>`; }).join('')}<td class="num"></td><td class="sub">${L('Includes FOB paid in Nov 2026', 'Đã gồm FOB trả 11/2026')}</td></tr>` : '';
+    return `<div class="tbl-wrap"><table class="tbl p2-mt"><thead><tr><th>${L('Month', 'Tháng')}</th>${MM.map(m => `<th class="num">${+m.slice(5)}/2027</th>`).join('')}<th class="num">${L('Total 1–4', 'Tổng 1–4')}</th><th>${L('Note', 'Ghi chú')}</th></tr></thead><tbody>${rowsDef.map(([l, f, ft, b, note]) => {
+      const tv = ft === 'p' ? (l === 'GPM' ? rt(tot(r, gp), tot(r, o => o.nmv)) : l === 'PM' ? rt(tot(r, pf), tot(r, o => o.nmv)) : rt(tot(r, o => f(o) * o.rev), tot(r, o => o.rev))) : tot(r, f);
+      return `<tr class="${b ? 'b' : ''}"><td>${l}</td>${MM.map(m => { const v = f(r.Mo[m]); return `<td class="num ${v < 0 ? 'neg' : ''}">${fmtV(v, ft)}</td>`; }).join('')}<td class="num ${tv < 0 ? 'neg' : ''}">${fmtV(tv, ft)}</td><td class="sub">${note || ''}</td></tr>`; }).join('')}${cumRow}</tbody></table></div>`; };
+  const swBtns = KEYS.map(k => `<button type="button" class="p2-sw-b" data-k="${k}" onclick="this.closest('.p2-tbls').dataset.k='${k}'"><i class="sw" style="background:${COL[k]}"></i>${NM[k]}</button>`).join('');
+  const tbls = (rowsDef, cum) => `<div class="p2-tbls" data-k="base"><div class="p2-sw">${swBtns}</div>${KEYS.map(k => `<div class="p2-k p2-k-${k}">${mTable(rowsDef, k, cum)}${k === 'worst' ? `<p class="sub">${L('Worst sells until 25 May: May is outside months 1–4.', 'Worst bán tới 25/5: tháng 5 nằm ngoài tháng 1–4.')}</p>` : ''}</div>`).join('')}</div>`;
+  const pnlCard = card('Summary PnL 2027 · ' + L('months 1–4', 'tháng 1–4'), L('Accrual by sale month, same rows as the sheet', 'Ghi nhận theo tháng bán, cùng các dòng như sheet'), tbls(pnlRows, false));
+  const cfCard = card('Cashflow 2027 · ' + L('months 1–4', 'tháng 1–4'), L('Cash by the month money moves, same rows as the sheet; G&A not allocated to this shipment', 'Tiền thực thu/chi theo tháng, cùng các dòng như sheet; chưa phân bổ G&A cho lô này'), tbls(cfRows, true));
   const lv = [
     [L('Promotion depth (used for Base)', 'Mức khuyến mãi (dùng cho Base)'), `${ddB >= 0 ? '+' : ''}${(ddB * 100).toFixed(1)} pt`, L(`Average Wayfair discount ${pct(R.base.T.vanDisc, 1)} on vanities and ${pct(R.base.cart.dk || 0, 1)} on the cart; Amazon net ${usd(R.base.cart.amzNmv || 0, 2)}`, `Giảm giá Wayfair TB ${pct(R.base.T.vanDisc, 1)} cho vanity và ${pct(R.base.cart.dk || 0, 1)} cho kệ; Amazon thực nhận ${usd(R.base.cart.amzNmv || 0, 2)}`)],
     [L('Keep Oct–Dec promotions, cap ads', 'Giữ khuyến mãi như 10–12, giới hạn quảng cáo'), lvAds == null ? L('not enough', 'không đủ') : pct(lvAds, 0) + L(' of current', ' mức hiện tại'), lvAds == null ? L('Even with zero ads Base stays below break-even', 'Dù tắt hết quảng cáo Base vẫn chưa hòa vốn') : L('Ads budget at this share of the Oct–Dec rate', 'Ngân sách quảng cáo bằng tỷ lệ này so với 10–12')],
@@ -3162,6 +3208,8 @@ function viewProj2() {
   ${hero}
   <div class="grid g-1">${card(L('Shipment schedule', 'Lịch tàu thực tế'), L('Partner Home › Inbound order WHS-467016-45830405', 'Partner Home › Inbound order WHS-467016-45830405'), tl)}</div>
   <div class="grid g-2">${card(L('Cumulative cash', 'Dòng tiền cộng dồn'), L('FOB, freight, duty, fees out; Wayfair pays 61 days after shipping, Amazon ~14 days', 'Chi FOB, cước, thuế, phí; Wayfair trả sau 61 ngày kể từ ngày giao, Amazon ~14 ngày'), cashCh)}${card(L('Units sold per month', 'Số lượng bán theo tháng'), L('Both channels, by scenario', 'Cả 2 sàn, theo kịch bản'), unitCh)}</div>
+  <div class="grid g-1">${pnlCard}</div>
+  <div class="grid g-1">${cfCard}</div>
   <div class="grid g-1">${card(L('P&L by scenario', 'P&L theo kịch bản'), L('Whole shipment; profit before G&A', 'Cả lô hàng; lợi nhuận trước chi phí quản lý'), plT)}</div>
   <div class="grid g-1">${card(L('How Base breaks even', 'Cách để Base hòa vốn'), L('Each line alone brings Base (sold out in 90 days) to profit = 0', 'Mỗi dòng một cách riêng để Base (bán hết 90 ngày) có lợi nhuận = 0'), lvT)}</div>
   <div class="grid g-1">${card(L('Scenario drivers', 'Các yếu tố của từng kịch bản'), L('Base = Oct–Dec actuals, promotion solved for break-even', 'Base = số thực tế 10–12, khuyến mãi tính ngược để hòa vốn'), drvT)}</div>
