@@ -3187,12 +3187,12 @@ function viewProj2() {
     ['Ads Spend', o => -o.cAds, 'u'], ['Platform Fee (fixed)', o => -o.cFix, 'u', 0, L('Partner Home access + Amazon plan', 'Phí Partner Home + gói Amazon')],
     ['Net Cash Flow', o => cfIn(o) + cfOut(o), 'u', 1],
   ];
-  const fmtV = (v, f) => f === 'p' ? pct(v, 1) : f === 'n' ? n0(v) : usd(v);
+  const fmtV = (v, f) => { if (Math.abs(v) < (f === 'p' ? 0.0005 : 0.5)) v = 0; return f === 'p' ? pct(v, 1) : f === 'n' ? n0(v) : usd(v); };
   const mTable = (rowsDef, k, cum) => { const r = R[k]; let run = cum ? r.cum[r.months.indexOf('2026-12')] : 0;
     const cumRow = cum ? `<tr class="b"><td>Cumulative</td>${MM.map(m => { run += r.cash[m]; return `<td class="num ${run < 0 ? 'neg' : ''}">${usd(run)}</td>`; }).join('')}<td class="num"></td><td class="sub">${L('Includes FOB paid in Nov 2026', 'Đã gồm FOB trả 11/2026')}</td></tr>` : '';
     return `<div class="tbl-wrap"><table class="tbl p2-mt"><thead><tr><th>${L('Month', 'Tháng')}</th>${MM.map(m => `<th class="num">${+m.slice(5)}/2027</th>`).join('')}<th class="num">${L('Total 1–4', 'Tổng 1–4')}</th><th>${L('Note', 'Ghi chú')}</th></tr></thead><tbody>${rowsDef.map(([l, f, ft, b, note]) => {
       const tv = ft === 'p' ? (l === 'GPM' ? rt(tot(r, gp), tot(r, o => o.nmv)) : l === 'PM' ? rt(tot(r, pf), tot(r, o => o.nmv)) : rt(tot(r, o => f(o) * o.rev), tot(r, o => o.rev))) : tot(r, f);
-      return `<tr class="${b ? 'b' : ''}"><td>${l}</td>${MM.map(m => { const v = f(r.Mo[m]); return `<td class="num ${v < 0 ? 'neg' : ''}">${fmtV(v, ft)}</td>`; }).join('')}<td class="num ${tv < 0 ? 'neg' : ''}">${fmtV(tv, ft)}</td><td class="sub">${note || ''}</td></tr>`; }).join('')}${cumRow}</tbody></table></div>`; };
+      return `<tr class="${b ? 'b' : ''}"><td>${l}</td>${MM.map(m => { const v = f(r.Mo[m]); return `<td class="num ${v < -0.5 ? 'neg' : ''}">${fmtV(v, ft)}</td>`; }).join('')}<td class="num ${tv < -0.5 ? 'neg' : ''}">${fmtV(tv, ft)}</td><td class="sub">${note || ''}</td></tr>`; }).join('')}${cumRow}</tbody></table></div>`; };
   const swBtns = KEYS.map(k => `<button type="button" class="p2-sw-b" data-k="${k}" onclick="this.closest('.p2-tbls').dataset.k='${k}'"><i class="sw" style="background:${COL[k]}"></i>${NM[k]}</button>`).join('');
   const tbls = (rowsDef, cum) => `<div class="p2-tbls" data-k="base"><div class="p2-sw">${swBtns}</div>${KEYS.map(k => `<div class="p2-k p2-k-${k}">${mTable(rowsDef, k, cum)}${k === 'worst' ? `<p class="sub">${L('Worst sells until 25 May: May is outside months 1–4.', 'Worst bán tới 25/5: tháng 5 nằm ngoài tháng 1–4.')}</p>` : ''}</div>`).join('')}</div>`;
   const pnlCard = card('Summary PnL 2027 · ' + L('months 1–4', 'tháng 1–4'), L('Accrual by sale month, same rows as the sheet', 'Ghi nhận theo tháng bán, cùng các dòng như sheet'), tbls(pnlRows, false));
