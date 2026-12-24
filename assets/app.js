@@ -3235,7 +3235,7 @@ function viewProj2() {
     L2[PRE].cDep += r.Mo['2026-09'] ? r.Mo['2026-09'].cDep : 0; L2[PRE].cFob = L2[PRE].cDep + L2[PRE].cBal; LED[k] = L2; }
   const outOf = o => o.cFob + o.cLog + o.cDuty + o.cPromo + o.cDda + o.cRet + o.cInc + o.cPlat + o.cMcf + o.cSetup + o.cWhs + o.cAds + o.cGA + o.cHold + o.cFix;
   const pnlGP = o => o.nmv - o.cogs - o.whs - o.mcf - o.plat - o.dda - o.ret - o.inc - o.dmg - o.tt, pnlP = o => pnlGP(o) - o.ads;
-  const fmS = (v, f) => { if (v == null) return ''; if (Math.abs(v) < (f === 'p' ? 0.0005 : f === 'n' ? 0.05 : 0.5)) return f === 'p' ? '0.00%' : f === 'n' ? '0' : '$0'; return f === 'p' ? (v * 100).toFixed(2) + '%' : f === 'n' ? (Math.round(v * 10) / 10).toLocaleString('en-US') : (v < 0 ? '-$' : '$') + Math.abs(Math.round(v)).toLocaleString('en-US'); };
+  const fmS = (v, f) => { if (v == null) return ''; if (Math.abs(v) < (f === 'p' ? 0.0005 : 0.5)) return f === 'p' ? '0.00%' : f === 'n' ? '0' : '$0'; return f === 'p' ? (v * 100).toFixed(2) + '%' : f === 'n' ? Math.round(v).toLocaleString('en-US') : (v < 0 ? '-$' : '$') + Math.abs(Math.round(v)).toLocaleString('en-US'); };
   const mHead = m => m === PRE ? L('Before Oct', 'Trước 10') : String(+m.slice(5));
   // generic sheet renderer: rows = [label, fn(o), fmt, cls, note]; cls: 'sec' (orange section), 'sub' (light-orange group), 'lab' (yellow label), ''
   const sheet = (k, rows, cols, opt = {}) => { const L2 = LED[k], tots = {}; const totOf = f => sum(cols, m => f(L2[m]) || 0);
