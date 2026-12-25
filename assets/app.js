@@ -3136,7 +3136,7 @@ function p2CashChart(labels, net, cum, { h = 300, w = CW('full'), fmt = usdK } =
   s += `</g><line class="axis" x1="${PL}" x2="${w - PR}" y1="${y(0)}" y2="${y(0)}"/>`;
   const cx = i => PL + band * i + band / 2;
   net.forEach((v, i) => { const y0 = y(Math.max(0, v)), y1 = y(Math.min(0, v));
-    s += `<g data-tip="${esc(tipRows(labels[i], [['Net cash', usd(v)], ['Cumulative', usd(cum[i])]]))}"><rect class="hit" x="${PL + band * i}" y="${T}" width="${band}" height="${ch}"/><path class="bar" d="${rr(cx(i) - bw / 2, y0, bw, Math.max(1, y1 - y0), 4)}" fill="${v >= 0 ? good : crit}" fill-opacity=".85"/></g>
+    s += `<g data-tip="${esc(tipRows(labels[i], [['Net cash', usd(v)], ['Cumulative', usd(cum[i])]]))}"><rect class="hit" x="${PL + band * i}" y="${T}" width="${band}" height="${ch}"/><path class="bar" d="${rr(cx(i) - bw / 2, y0, bw, Math.max(1, y1 - y0), 4)}" fill="${v >= 0 ? good : crit}" fill-opacity=".85"/>${Math.abs(v) >= 50 ? `<text x="${cx(i)}" y="${v >= 0 ? y0 - 6 : y1 + 14}" text-anchor="middle" class="p2-axis-sub" style="fill:${v >= 0 ? cssv('--good-ink') : cssv('--crit-ink')};font-weight:700">${esc((v >= 0 ? '+' : '−') + usdK(Math.abs(v)))}</text>` : ''}</g>
       <text x="${cx(i)}" y="${h - 12}" text-anchor="middle" class="p2-axis-sub">${esc(labels[i])}</text>`; });
   s += `<polyline fill="none" stroke="currentColor" stroke-width="2.5" points="${cum.map((v, i) => `${cx(i)},${y(v)}`).join(' ')}"/>`;
   cum.forEach((v, i) => { s += `<circle cx="${cx(i)}" cy="${y(v)}" r="3.5" fill="currentColor"/>`; });
