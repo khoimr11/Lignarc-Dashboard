@@ -3151,7 +3151,7 @@ function p2UnitsChart(months, act, fc, keys, cols, names, { h = 330, w = CW('ful
   // months: ['2026-10',…]; act[m] = {wf, amz} for months already sold (actual); fc[k][m] = units for each scenario in projected months
   const PL = 44, PR = 12, T = 46, B = 34, cw = w - PL - PR, ch = h - T - B, band = cw / months.length, isA = m => !!act[m];
   const vals = months.flatMap(m => isA(m) ? [act[m].wf + act[m].amz] : keys.map(k => (fc[k][m] || 0))), sc = nice(Math.max(1, ...vals)), y = v => T + ch - v / sc.max * ch;
-  const nA = months.filter(isA).length, xs = PL + band * nA, wfC = cssv('--s1'), amzC = cssv('--s3');
+  const nA = months.filter(isA).length, xs = PL + band * nA, wfC = cssv('--s1'), amzC = '#d9a066';
   let s = `<svg viewBox="0 0 ${w} ${h}" role="img" aria-label="units"><defs><pattern id="p2fc" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="2.5" height="6" fill="#fff" fill-opacity=".45"/></pattern></defs>`;
   if (nA < months.length) s += `<rect x="${xs}" y="${T - 34}" width="${w - PR - xs}" height="${ch + 34}" fill="currentColor" fill-opacity=".035" rx="10"/>`;
   s += `<g class="grid">`; for (let v = 0; v <= sc.max + 1e-9; v += sc.step) s += `<line x1="${PL}" x2="${w - PR}" y1="${y(v)}" y2="${y(v)}"/><text x="${PL - 8}" y="${y(v) + 4}" text-anchor="end">${v}</text>`; s += `</g>`;
@@ -3463,7 +3463,7 @@ function viewProj2() {
         for (const r of [r1, r2]) for (let c = 1; c <= nc + 1; c++) { const cell = r.getCell(c); cell.font = font({ bold: true, color: { argb: c === 3 || c === 4 ? F.w : 'FF1F1F1F' } }); cell.alignment = { horizontal: c === 2 ? 'left' : 'center' }; cell.border = bd;
           cell.fill = fill(c === 3 || c === 4 ? F.bl : c > c0 && c <= nc ? F.or : c === 2 && r === r2 ? F.or : F.w); }
         cols.forEach((m, i) => { if (m <= TM || m === PRE) r2.getCell(c0 + 1 + i).border = { ...bd, bottom: { style: 'medium', color: { argb: F.act } } }; });
-        let rn = 5, revRow = null; const first = colL(c0), lastC = colL(nc - 1);
+        let rn = 5; const revRow = 5 + rows.findIndex(r => r[0] === 'Rev'), first = colL(c0), lastC = colL(nc - 1);
         for (const [lab, f, fm, cls, note, tf] of rows) {
           if (f == null) { rn++; continue; }
           const row = ws.getRow(rn), money = fm === 'u';
@@ -3471,8 +3471,7 @@ function viewProj2() {
           cols.forEach((m, i) => { const v = f(L2[m]); row.getCell(c0 + 1 + i).value = Math.abs(v) < 1e-9 ? 0 : (fm === 'n' ? Math.round(v * 100) / 100 : v); row.getCell(c0 + 1 + i).numFmt = NF[fm]; });
           if (fm === 'p') { const tv = tf ? tf(cols.map(m => L2[m])) : null; row.getCell(4).value = tv == null ? null : tv; row.getCell(4).numFmt = NF.p; }
           else { row.getCell(4).value = { formula: `SUM(${first}${rn}:${lastC}${rn})`, result: sum(cols, m => f(L2[m]) || 0) }; row.getCell(4).numFmt = NF[fm]; }
-          if (lab === 'Rev' && revRow == null) revRow = rn;
-          if (money) { row.getCell(3).value = { formula: revRow ? `IFERROR(D${rn}/D$${revRow},0)` : '0' }; row.getCell(3).numFmt = NF.p; }
+          if (money) { row.getCell(3).value = { formula: `IFERROR(D${rn}/D$${revRow},0)` }; row.getCell(3).numFmt = NF.p; }
           row.getCell(nc + 1).value = strip(note || '');
           for (let c = 1; c <= nc + 1; c++) { const cell = row.getCell(c); cell.border = bd; cell.font = font({ bold: cls === 'sec' || cls === 'sub' || c <= 4, color: { argb: c === nc + 1 ? 'FF666666' : 'FF1F1F1F' }, size: c === nc + 1 ? 9 : 10 });
             cell.fill = fill(cls === 'sec' ? F.or : cls === 'sub' ? F.sub : (c >= 2 && c <= 4) ? F.lab : F.w); if (c === nc + 1) cell.alignment = { wrapText: false }; }
