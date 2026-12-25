@@ -2971,13 +2971,17 @@ const P2 = {
   end: '2027-10-31',
   s1Days: { worst: 150, base: 120, best: 90 },   // days to clear the shipment 1 units still in stock, from 1 Jan 2027
   eta: '2027-01-26', dutyRisk: 0.50,
-  // Scenarios are defined by how fast the shipment sells out, counted from the day Wayfair receives it into CastleGate.
-  // Management's rules: Worst = profit before incidents 0 (incidents still happen and are shown), sells past the 90 free days (115 days). Base = profit 0, incidents included, sold out within 90 days.
-  // Best = profit > 0, incidents included, sold out within 90 days (75), same price as Base. For Worst and Base the promotion depth is solved so profit = 0.
+  // Demand-driven model. Each SKU's sell-through rate comes from its actual Oct–Dec 2026 sales while in stock (Tried & True excluded).
+  // The Black Friday / Cyber Monday peak is offset by the reviews and ratings the listings have now, so Base = 100% of that rate.
+  // Promotion is the result: to sell out by the scenario deadline the discount moves by 1 point per 3% of extra demand (+5 points → +15% units).
+  // If demand is ahead of the deadline the discount drops, but by at most 10 points (the SKU then simply sells out earlier).
+  elast: 3, cutMax: 0.10, maxDisc: 0.60,
+  liq: { CQ6J: 0.50 },                                        // no sale in 78 days: cleared at ~50% off within the deadline
+  proxy: { V96I: ['QKWX', 1], NRFR: ['AT6P', 0.5], '52N8': ['K1A1', 1] },   // SKUs without usable history borrow a sister SKU's rate
   sc: {
-    worst: { recv: 5, days: 115, solve: true, exInc: true, adsV: 0.08, adsCartWf: 15, adsAmz: 14, refDisc: false, dmgV: 0.09, dmgC: 0.02, retV: 0.05, retC: 0.05, ttV: 0, ttC: 0, dutyV: 0.25, dutyC: 0.25 },
-    base:  { recv: 5, days: 90, solve: true, adsV: null, adsCartWf: null, adsAmz: null, refDisc: true, dmgV: 0.09, dmgC: 0.02, retV: null, retC: null, ttV: 0, ttC: 0, dutyV: 0.25, dutyC: 0.25 },
-    best:  { recv: 3, days: 75, ddAdd: 0, adsV: 0.045, adsCartWf: 6, adsAmz: 8, refDisc: true, dmgV: 0.04, dmgC: 0.01, retV: 0.02, retC: 0.015, ttV: 0, ttC: 0, dutyV: 0.25, dutyC: 0.25 },
+    worst: { recv: 5, dem: 0.75, days: 115, adsV: 0.08, adsCartWf: 15, adsAmz: 14, refDisc: false, dmgV: 0.09, dmgC: 0.02, retV: 0.05, retC: 0.05, ttV: 0, ttC: 0, dutyV: 0.25, dutyC: 0.25 },
+    base:  { recv: 5, dem: 1.00, days: 90, adsV: null, adsCartWf: null, adsAmz: null, refDisc: true, dmgV: 0.09, dmgC: 0.02, retV: null, retC: null, ttV: 0, ttC: 0, dutyV: 0.25, dutyC: 0.25 },
+    best:  { recv: 3, dem: 1.15, days: 75, adsV: 0.045, adsCartWf: 6, adsAmz: 8, refDisc: true, dmgV: 0.04, dmgC: 0.01, retV: 0.02, retC: 0.015, ttV: 0, ttC: 0, dutyV: 0.25, dutyC: 0.25 },
   },
 };
 function p2Hist() {
@@ -3000,7 +3004,16 @@ function p2Hist() {
   const both = Object.entries(weeks).filter(([k]) => amz.first && k >= wk(amz.first)).sort();
   const wfU = sum(both, ([, v]) => v.wf), amzU = sum(both, ([, v]) => v.amz), split = wfU + amzU ? amzU / (wfU + amzU) : 0.7;
   const disc = s => { const o = wf[s], b = (PR[s] || {}).base; return o && b && o.gross ? 1 - o.nmv / o.gross : null; };
-  return { wf, vanity, cartWf, amz, weeks: Object.entries(weeks).sort(), split, wfU, amzU, disc, vanDisc: vanity.gross ? 1 - vanity.nmv / vanity.gross : 0.32,
+  // sell-through while in stock: units ÷ days from the first sale to the stock-out (or to today if still in stock), at least 14 days
+  const today = (D.meta && D.meta.today) || new Date().toISOString().slice(0, 10), inv = Object.fromEntries(((D.wf && D.wf.inv) || []).map(r => [r[0], +r[3] || 0])), ds = {}, vel = {};
+  for (const r of (D.wf && D.wf.orders) || []) if (r[11] && !isTT(r) && r[7] !== '5C8N') (ds[r[7]] = ds[r[7]] || []).push([r[2], r[11]]);
+  for (const [sk, arr] of Object.entries(ds)) { arr.sort((a, b) => a[0] < b[0] ? -1 : 1); const u = sum(arr, a => a[1]), st = arr[0][0], en = inv[sk] > 0 ? today : arr[arr.length - 1][0], days = Math.max(14, diffDays(st, en) + 1); vel[sk] = { v: u / days, d0: disc(sk) ?? (vanity.gross ? 1 - vanity.nmv / vanity.gross : 0.32), n: u, days, src: 'own' }; }
+  { const cd = [...((D.wf && D.wf.orders) || []).filter(r => r[7] === '5C8N' && r[11] && !isTT(r)).map(r => r[2]), ...amzO.map(r => r[1])].sort(), en = inv['5C8N'] > 0 ? today : cd[cd.length - 1], days = amz.first ? Math.max(14, diffDays(amz.first, en) + 1) : 30;
+    vel['5C8N'] = { v: (wfU + amzU) / days, d0: disc('5C8N') ?? 0.44, n: wfU + amzU, days, src: 'own' }; }
+  const velOf = sk => { const px = P2.proxy[sk]; if (px && vel[px[0]]) return { ...vel[px[0]], v: vel[px[0]].v * px[1], src: px[0] + (px[1] !== 1 ? ' ×' + px[1] : '') };
+    if (vel[sk] && vel[sk].n >= 2) return vel[sk]; const col = (PR[sk] || {}).col, sib = Object.entries(vel).filter(([k, v]) => k !== '5C8N' && (PR[k] || {}).col === col && v.n >= 2);
+    return sib.length ? { v: sum(sib, x => x[1].v) / sib.length, d0: sum(sib, x => x[1].d0) / sib.length, n: 0, days: 0, src: col + ' avg' } : { v: 2 / 30, d0: 0.32, n: 0, days: 0, src: 'default' }; };
+  return { vel, velOf, wf, vanity, cartWf, amz, weeks: Object.entries(weeks).sort(), split, wfU, amzU, disc, vanDisc: vanity.gross ? 1 - vanity.nmv / vanity.gross : 0.32,
     brr: (D.incidentStats && D.incidentStats.brrRate) || 0.031, wmr: (D.assump && D.assump.wmr) || 0.75 };
 }
 function p2Run(key, H, o = {}) {
@@ -3009,7 +3022,7 @@ function p2Run(key, H, o = {}) {
   const cbm = +po.cbm || 0, logiTot = sum(po.items, i => i[1] * Math.max(0, i[3] - i[2] * 1.25)), qAll = sum(po.items, i => i[1]);
   const adsV = (sc.adsV ?? (H.vanity.gross ? H.vanity.ads / H.vanity.gross : 0.059)) * adsK, adsCartWf = (sc.adsCartWf ?? (H.cartWf.q ? H.cartWf.ads / H.cartWf.q : 11.7)) * adsK, adsAmz = (sc.adsAmz ?? H.amz.adsU) * adsK;
   const retV = sc.retV ?? H.brr, retC = sc.retC ?? H.amz.retRate;
-  const start = addDays(P2.eta, sc.recv), end = P2.end, free = addDays(start, 89), sellout = addDays(start, W - 1);
+  const start = addDays(P2.eta, sc.recv), end = P2.end, free = addDays(start, 89), nMax = diffDays(start, end) + 1;
   const months = []; for (let m = '2026-09'; m <= end.slice(0, 7); m = addDays(m + '-01', 32).slice(0, 7)) months.push(m);
   const cash = Object.fromEntries(months.map(m => [m, 0])), units = Object.fromEntries(months.map(m => [m, { wf: 0, amz: 0, v: 0 }]));
   const MK = ['u', 'uV', 'uC', 'rev', 'gmv', 'nmv', 'ngmv', 'promo', 'ads', 'cogs', 'fob', 'whs', 'mcf', 'plat', 'dda', 'ret', 'dmg', 'tt', 'cRev', 'cPromo', 'cDda', 'cRet', 'cPlat', 'cMcf', 'cWhs', 'cHold', 'cAds', 'cLog', 'cDuty', 'cFob', 'cDep', 'cBal', 'cFix', 'uBuyV', 'uBuyC'];
@@ -3025,15 +3038,19 @@ function p2Run(key, H, o = {}) {
     const pr = PR[s] || {}, sz = +pr.size || (s === '5C8N' ? 0 : 36), cart = s === '5C8N', logi = Math.max(0, cogs - fob * 1.25);
     const duty = cart ? sc.dutyC : dutyV, landed = fob * (1 + duty + P2.mpfHmf) + logi + P2.broker / qAll, unload = (po1.unload && po1.unload[s]) ?? P2.unloadDef(sz), ful = P2.ful(sz);
     const ft3 = cbm && logiTot ? cbm * 35.315 * logi / logiTot : 0;
-    const base = (pr.base || 0) * (1 + px), dh = H.disc(s) ?? (cart ? 0.44 : H.vanDisc), dk = clamp(dh + dd), wfNmv = base * (1 - dk);
-    const amzList = H.amz.list * (1 + px), amzDisc = clamp(H.amz.promoRate + dd), amzNmv = amzList * (1 - amzDisc), refRate = H.amz.refBase * (1 + H.amz.refTax) * (sc.refDisc ? 1 - H.amz.refDiscShare : 1);
     const tt = Math.min(q, cart ? sc.ttC : (ttList.indexOf(s) > -1 && ttList.indexOf(s) < sc.ttV ? 1 : 0)), dmg = cart ? sc.dmgC : sc.dmgV, ret = cart ? retC : retV, retW = cart ? 0 : retV, share = cart ? H.split : 0;
-    // sell the whole stock within W days, shaped like the sheet's monthly plan compressed into the window
-    const plan = P2.plan[s] || [1, 1, 1, 1], wOf = i => plan[Math.min(3, Math.floor(i * 4 / W))] || 0, wSum = Array.from({ length: W }, (_, i) => wOf(i)).reduce((a, b) => a + b, 0) || W;
-    const N = q - tt;   // every unit is sold and invoiced; incidents are charged back as a cost, so Revenue is the same in every scenario
+    const N = q - tt;   // every unit is sold and invoiced; incidents are charged back as a cost line
+    // demand → promotion: required rate to sell out by the deadline vs. the SKU's own rate (× scenario demand)
+    const vh = H.velOf(s), d0 = vh.d0, req = N / W, liq = P2.liq[s];
+    let dSku, vDay;
+    if (liq != null) { dSku = liq; vDay = req; }
+    else { const v0 = vh.v * sc.dem; dSku = Math.min(P2.maxDisc, Math.max(Math.max(0, d0 - P2.cutMax), d0 + (req / v0 - 1) / P2.elast)); vDay = v0 * Math.max(0.1, 1 + P2.elast * (dSku - d0)); }
+    const base = (pr.base || 0) * (1 + px), dk = clamp(dSku + dd), wfNmv = base * (1 - dk);
+    const amzList = H.amz.list * (1 + px), amzDisc = clamp(H.amz.promoRate + (dSku - d0) + dd), amzNmv = amzList * (1 - amzDisc), refRate = H.amz.refBase * (1 + H.amz.refTax) * (sc.refDisc ? 1 - H.amz.refDiscShare : 1);
+    const sellDays = N / vDay;
     let stock = q - tt, sold = 0, sold90 = 0, storeC = 0, wfU = 0, amzU = 0, dmgU = 0, incC = 0; const rm = {};
-    for (let i = 0; i < W; i++) {
-      const d = addDays(start, i), paid = N * (wSum === W && !plan.some(Boolean) ? 1 : wOf(i)) / wSum;
+    for (let i = 0; sold < N - 1e-9 && i < nMax; i++) {
+      const d = addDays(start, i), paid = Math.min(vDay, N - sold);
       stock -= paid; sold += paid; dmgU += paid * dmg; if (i < 90) sold90 += paid;
       const a = paid * share, w = paid - a; wfU += w; amzU += a; const m = d.slice(0, 7); if (units[m]) { units[m].wf += w; units[m].amz += a; if (!cart) units[m].v += paid; }
       // cash timing: Wayfair pays 61 days after shipping, Amazon ~14 days; CastleGate bills the next month; ads same month
@@ -3053,7 +3070,7 @@ function p2Run(key, H, o = {}) {
     }
     stock = Math.max(0, stock);
     const gross = wfU * base + amzU * amzList, nmv = wfU * wfNmv + amzU * amzNmv;
-    const r = { mo: rm, s, name: pr.name || s, size: sz, cart, q, tt, sold, sold90, left: stock, wfU, amzU, dmgU, base, wfNmv, amzList, amzNmv, dk, amzDisc, landed, fob, logi, duty, unload, ful, ft3,
+    const r = { v0m: vh.v * 30.4, src: vh.src, d0, dSku, vDaym: vDay * 30.4, sellDays, liq: liq != null, mo: rm, s, name: pr.name || s, size: sz, cart, q, tt, sold, sold90, left: stock, wfU, amzU, dmgU, base, wfNmv, amzList, amzNmv, dk, amzDisc, landed, fob, logi, duty, unload, ful, ft3,
       gross, promo: gross - nmv, nmv, dda: wfU * wfNmv * 0.04, ref: amzU * amzNmv * refRate, coupon: amzU * H.amz.couponU,
       cogsSold: sold * landed, fobSold: sold * fob, dutySold: sold * fob * (duty + P2.mpfHmf), freightSold: sold * logi, unloadAll: q * unload,
       fulC: wfU * ful, mcfC: amzU * P2.mcf, ads: cart ? wfU * adsCartWf + amzU * adsAmz : wfU * base * adsV,
@@ -3071,7 +3088,7 @@ function p2Run(key, H, o = {}) {
   // shipment 1 units still in CastleGate (past their 90 free days on 31 Dec): sold slowly from 1 Jan, paying storage until gone. FOB, freight and duty were paid in 2026.
   { const p1 = (D.pos || [])[0] || { items: [] }, r1 = p1.recv || '2026-10-02', inv = (D.wf && D.wf.inv) || [], W1 = P2.s1Days[key], s1start = '2027-01-01', ft3k = cbm && logiTot ? cbm * 35.315 / logiTot : 0;
     for (const [sku, , fob1, cogs1] of p1.items) { const iv = inv.find(x => x[0] === sku), q1 = iv ? +iv[3] || 0 : 0; if (!q1) continue;
-      const pr = PR[sku] || {}, cart = sku === '5C8N', sz = +pr.size || (cart ? 0 : 36), ful = P2.ful(sz), base = (pr.base || 0) * (1 + px), dh = H.disc(sku) ?? (cart ? 0.44 : H.vanDisc), wfNmv = base * (1 - clamp(dh + dd));
+      const pr = PR[sku] || {}, cart = sku === '5C8N', sz = +pr.size || (cart ? 0 : 36), ful = P2.ful(sz), base = (pr.base || 0) * (1 + px), dh = P2.liq[sku] ?? H.disc(sku) ?? (cart ? 0.44 : H.vanDisc), wfNmv = base * (1 - clamp(dh + dd));
       const amzList = H.amz.list * (1 + px), amzNmv = amzList * (1 - clamp(H.amz.promoRate + dd)), refRate = H.amz.refBase * (1 + H.amz.refTax) * (sc.refDisc ? 1 - H.amz.refDiscShare : 1);
       const share = cart ? H.split : 0, ret = cart ? retC : retV, retW = cart ? 0 : retV, ft3 = ft3k * Math.max(0, cogs1 - fob1 * 1.25), rtl = (pr.retail || base) * (1 + px);
       let stock = q1; const rm = {}; xrows.push({ s: sku, name: pr.name || sku, cart, q: q1, landed: cogs1, base, wfNmv, amzNmv, mo: rm, s1: true });
@@ -3084,6 +3101,7 @@ function p2Run(key, H, o = {}) {
         trk(rm, d, paid, w, a, w * base + a * amzList, w * wfNmv + a * amzNmv); acc(d, 'u', paid); acc(d, cart ? 'uC' : 'uV', paid); acc(d, 'rev', w * base + a * amzList); acc(d, 'gmv', w * rtl + a * amzList); acc(d, 'nmv', w * wfNmv + a * amzNmv);
         acc(d, 'ngmv', w * rtl * (base ? wfNmv / base : 1) + a * amzNmv); acc(d, 'promo', w * (base - wfNmv) + a * (amzList - amzNmv)); acc(d, 'ads', adsD);
         acc(d, 'cogs', paid * cogs1); acc(d, 'fob', paid * fob1); acc(d, 'whs', w * ful); acc(d, 'mcf', a * P2.mcf); acc(d, 'plat', a * amzNmv * refRate); acc(d, 'dda', w * wfNmv * 0.04); acc(d, 'ret', w * wfNmv * retW * H.wmr + a * amzNmv * ret); } } }
+  const Wx = Math.ceil(Math.max(1, ...rows.map(r => r.sellDays))), sellout = addDays(start, Wx - 1);   // shipment 2 is sold out when its slowest SKU is
   const selling = months.filter(m => m >= start.slice(0, 7) && m <= sellout.slice(0, 7));
   T.fixed = selling.length * (P2.fixed.wf + P2.fixed.amz); selling.forEach(m => { cc(m + '-15', 'cFix', P2.fixed.wf + P2.fixed.amz); Mo[m].plat += P2.fixed.wf + P2.fixed.amz; });
   T.promo = T.gross - T.nmv; T.customs = P2.broker; T.cogs = T.fob + T.duty + T.freight + T.customs;
@@ -3093,7 +3111,7 @@ function p2Run(key, H, o = {}) {
   T.vanDisc = sum(vr, r => r.wfU * r.base) ? 1 - sum(vr, r => r.wfU * r.wfNmv) / sum(vr, r => r.wfU * r.base) : 0;
   let c = 0; const cum = months.map(m => (c += cash[m]));
   const pay = months.find((m, i) => i > 0 && cum[i] >= 0 && cum[i - 1] < 0) || null, trough = Math.min(...cum);
-  return { key, sc, W, dd, start, free, sellout, T, rows, xrows, cart: cr, Mo, months, cash, cum, pay, trough, units, adsV, adsCartWf, adsAmz, retV, retC };
+  return { key, sc, W: Wx, deadline: W, dd, start, free, sellout, T, rows, xrows, cart: cr, Mo, months, cash, cum, pay, trough, units, adsV, adsCartWf, adsAmz, retV, retC };
 }
 // bisection: find x in [lo, hi] where p2Run(...).T.profit crosses zero (profit falls as x rises when dir = -1)
 function p2Solve(key, H, field, lo, hi, base = {}, metric = 'profit') {
@@ -3175,18 +3193,18 @@ function p2UnitsChart(months, act, fc, keys, cols, names, { h = 330, w = CW('ful
 function viewProj2() {
   const po = (D.pos || []).find(p => /2nd/i.test(p.id));
   if (!po) return pageHead(L('Projection Plan · 2nd Shipment', 'Projection Plan · Lô hàng 2'), '') + `<div class="empty">${L('No 2nd Shipment PO in the data yet', 'Chưa có PO lô 2 trong dữ liệu')}</div>`;
-  const H = p2Hist(), ddB = p2Solve('base', H, 'dd', -0.4, 0.6) ?? 0, ddW = p2Solve('worst', H, 'dd', -0.4, 0.6, {}, 'profitEx') ?? 0, KEYS = ['worst', 'base', 'best'];
-  const R = { base: p2Run('base', H, { dd: ddB }), worst: p2Run('worst', H, { dd: ddW }), best: p2Run('best', H, { dd: ddB + P2.sc.best.ddAdd }) };
+  const H = p2Hist(), KEYS = ['worst', 'base', 'best'];
+  const R = { worst: p2Run('worst', H), base: p2Run('base', H), best: p2Run('best', H) }, ddB = p2Solve('base', H, 'dd', -0.4, 0.6) ?? 0;   // ddB: extra promotion Base could still absorb and break even
   // other ways for Base to break even at today's promotion depth
   const lvAds = p2Solve('base', H, 'adsK', 0, 3), lvPx = p2Solve('base', H, 'px', -0.3, 0.6), atHist = p2Run('base', H, { dd: 0 }).T.profit;
-  const dutyHit = R.base.T.profit - p2Run('base', H, { dd: ddB, dutyV: P2.dutyRisk }).T.profit;
+  const dutyHit = R.base.T.profit - p2Run('base', H, { dutyV: P2.dutyRisk }).T.profit;
   const C = SER(), COL = { worst: cssv('--crit'), base: C[2], best: cssv('--good') }, NM = { worst: 'Worst Case', base: 'Base Case', best: 'Best Case' };
   const U2 = v => usd(v, 2), B = R.base;
   // ---- hero: three scenario cards
   const hero = `<div class="grid g-3 p2-hero">${KEYS.map(k => { const r = R[k], t = r.T; return `<section class="card glass p2-sc" style="--scc:${COL[k]}"><div class="p2-tag">${NM[k]}</div>
-    ${(() => { const z = v => Math.abs(v) < 0.5 ? 0 : v, ex = r.sc.exInc, big = ex ? t.profitEx : t.profit; return `<div class="p2-big ${big < -0.5 ? 'neg' : ''}">${usd(z(big))}</div><div class="sub">${ex ? L('Profit before incidents', 'Lợi nhuận trước sự cố') : L('Profit after incidents', 'Lợi nhuận sau sự cố')}</div>
+    ${(() => { const z = v => Math.abs(v) < 0.5 ? 0 : v, big = t.profit; return `<div class="p2-big ${big < -0.5 ? 'neg' : ''}">${usd(z(big))}</div><div class="sub">${L('Profit after incidents', 'Lợi nhuận sau sự cố')} · ${pct(t.margin, 1)} ${L('of net revenue', 'trên doanh thu thực')}</div>
     <div class="p2-inc"><span>${L('Before incidents', 'Trước sự cố')}<b class="${z(t.profitEx) < 0 ? 'neg' : ''}">${usd(z(t.profitEx))}</b></span><span>${L('Incidents', 'Sự cố')}<b class="neg">−${usd(t.dmg)}</b></span><span>${L('After incidents', 'Sau sự cố')}<b class="${z(t.profit) < 0 ? 'neg' : ''}">${usd(z(t.profit))}</b></span></div>`; })()}
-    <div class="p2-kv"><span>Revenue</span><b>${usd(t.gross)}</b><span>NMV</span><b>${usd(t.nmv)}</b><span>${L('Units sold', 'Số lượng bán')}</span><b>${n0(t.sold)} / ${n0(t.qty)}</b><span>${L('Sold out', 'Bán hết sau')}</span><b>${r.W} ${L('days', 'ngày')} · ${dV(r.sellout)}</b><span>${L('Sold in 90 free days', 'Bán trong 90 ngày miễn phí')}</span><b>${pct(t.sold90 / Math.max(t.sold, 1e-9))}</b><span>${L('Avg discount vanity / cart (WF)', 'Giảm giá TB vanity / kệ (WF)')}</span><b>${pct(t.vanDisc, 1)} / ${pct(r.cart.dk || 0, 1)}</b><span>${L('Cash payback', 'Hoàn vốn tiền mặt')}</span><b>${r.pay ? mLabel(r.pay) : L('after Aug ’27', 'sau 8/2027')}</b></div>
+    <div class="p2-kv"><span>${L('Net revenue (after promotion)', 'Doanh thu thực (sau khuyến mãi)')}</span><b>${usd(t.nmv)}</b><span>${L('Rev at base cost', 'Rev theo base cost')}</span><b>${usd(t.gross)}</b><span>${L('Promotion + ads / Rev', 'Khuyến mãi + quảng cáo / Rev')}</span><b>${pct((t.promo + t.ads) / (t.gross || 1), 1)}</b><span>${L('Units sold', 'Số lượng bán')}</span><b>${n0(t.sold)} / ${n0(t.qty)}</b><span>${L('Sold out', 'Bán hết sau')}</span><b>${r.W} ${L('days', 'ngày')} · ${dV(r.sellout)}</b><span>${L('Sold in 90 free days', 'Bán trong 90 ngày miễn phí')}</span><b>${pct(t.sold90 / Math.max(t.sold, 1e-9))}</b><span>${L('Avg discount vanity / cart (WF)', 'Giảm giá TB vanity / kệ (WF)')}</span><b>${pct(t.vanDisc, 1)} / ${pct(r.cart.dk || 0, 1)}</b><span>${L('Cash payback', 'Hoàn vốn tiền mặt')}</span><b>${r.pay ? mLabel(r.pay) : L('after Aug ’27', 'sau 8/2027')}</b></div>
     <div class="sub">${L('Received by Wayfair', 'Wayfair nhập kho')} ${dV(r.start)} · ${L('free storage until', 'miễn phí lưu kho tới')} ${dV(r.free)}</div></section>`; }).join('')}</div>`;
   // ---- timeline
   const tl = `<div class="p2-tl">${P2.track.map(([l, d, done]) => `<div class="${done ? 'done' : ''}"><i></i><b>${dV(d)}</b><span>${esc(l)}</span></div>`).join('')}<div class="free"><i></i><b>${dV(B.free)}</b><span>${L('End of 90 free storage days (Base)', 'Hết 90 ngày miễn phí lưu kho (Base)')}</span></div></div>
@@ -3194,15 +3212,17 @@ function viewProj2() {
   // ---- drivers table
   const pc = v => pct(v, 1), drv = [
     [L('Received by Wayfair (day 1)', 'Wayfair báo nhập kho (ngày 1)'), k => dV(R[k].start), L('CastleGate Jacksonville ETA 26 Jan + receiving days', 'ETA CastleGate Jacksonville 26/1 + số ngày nhận hàng')],
-    [L('Sold out within', 'Bán hết trong'), k => `${R[k].W} ${L('days', 'ngày')}`, L('Management rules: Worst sells past the 90 free storage days (115 days, under 120); Base sells out within 90 days; Best under 90 (75 days). Monthly shape follows the sheet plan', 'Quy tắc: Worst bán lố 90 ngày miễn phí lưu kho (115 ngày, dưới 120); Base bán hết trong 90 ngày; Best dưới 90 (75 ngày). Phân bổ theo tháng giống plan trong sheet')],
-    [L('Promotion vs Oct–Dec', 'Khuyến mãi so với thực tế 10–12'), k => `${R[k].dd >= 0 ? '+' : ''}${(R[k].dd * 100).toFixed(1)} pt`, L('Worst: solved so profit before incidents = 0. Base: solved so profit after incidents = 0. Best: same price as Base', 'Worst: tính ngược để lợi nhuận trước sự cố = 0. Base: tính ngược để lợi nhuận sau sự cố = 0. Best: cùng mức giá Base')],
+    [L('Demand vs Oct–Dec actual', 'Sức bán so với thực tế 10–12'), k => pct(P2.sc[k].dem), L('Each SKU’s own rate while in stock in Oct–Dec (Tried & True excluded). The Black Friday / Cyber Monday peak is offset by the reviews and ratings the listings now have, so Base = 100%; Worst 75% (post-holiday slump), Best 115% (spring renovation season)', 'Tốc độ bán thực tế khi còn hàng của từng SKU tháng 10–12 (không tính Tried & True). Đỉnh Black Friday – Cyber Monday được bù bởi review / rating listing đã có, nên Base = 100%; Worst 75% (chững sau lễ), Best 115% (mùa sửa nhà mùa xuân)')],
+    [L('Sell-out deadline', 'Hạn bán hết'), k => `${P2.sc[k].days} ${L('days', 'ngày')} → ${R[k].W} ${L('days', 'ngày')}`, L('Target days from Wayfair receipt → actual days when the slowest SKU sells out. A SKU with demand to spare sells out earlier', 'Hạn mục tiêu từ ngày Wayfair nhập kho → số ngày thực tế khi SKU chậm nhất bán hết. SKU dư sức bán sẽ hết sớm hơn')],
+    [L('Promotion response', 'Độ nhạy với khuyến mãi'), k => '+5 pt → +15%', L('Deeper discount to sell faster: every 5 points of extra discount adds 15% units. When demand is ahead, the discount drops by at most 10 points. CQ6J (no sale in 78 days) is cleared at ~50% off', 'Muốn bán nhanh hơn phải giảm giá sâu hơn: mỗi 5 điểm giảm giá thêm tăng 15% số bán. Khi dư sức bán, giảm giá chỉ hạ tối đa 10 điểm. CQ6J (78 ngày không bán được) xả ~50%')],
+    [L('Avg discount vs Oct–Dec (vanity, Wayfair)', 'Giảm giá TB so với 10–12 (vanity, Wayfair)'), k => { const v = R[k].T.vanDisc - H.vanDisc; return `${v >= 0 ? '+' : ''}${(v * 100).toFixed(1)} pt`; }, L('Result of the demand model, weighted by units', 'Kết quả của mô hình sức bán, bình quân theo số bán')],
     [L('Wayfair discount (vanity, avg)', 'Mức giảm giá Wayfair (vanity, TB)'), k => pc(R[k].T.vanDisc), L(`Actual Oct–Dec: ${pc(H.vanDisc)} off base cost`, `Thực tế 10–12: giảm ${pc(H.vanDisc)} so với base cost`)],
     [L('Cart: Wayfair discount', 'Kệ: giảm giá Wayfair'), k => pc(R[k].cart.dk || 0), L(`Actual ${pc(H.disc('5C8N') ?? 0.44)} off base $62.50`, `Thực tế giảm ${pc(H.disc('5C8N') ?? 0.44)} so với base $62.50`)],
     [L('Cart: Amazon net price', 'Kệ: giá thực nhận Amazon'), k => U2(R[k].cart.amzNmv || 0), L(`List ${U2(H.amz.list)}; Oct–Dec promotions ${pc(H.amz.promoRate)} of list`, `Niêm yết ${U2(H.amz.list)}; khuyến mãi 10–12 bằng ${pc(H.amz.promoRate)} giá niêm yết`)],
     [L('Amazon referral fee', 'Phí giới thiệu Amazon'), k => P2.sc[k].refDisc ? L('⅔ off (current)', 'giảm ⅔ (hiện tại)') : L('full 15%', 'đủ 15%'), L(`Settlements: ${pc(H.amz.refBase)} of net, ${pc(H.amz.refDiscShare)} refunded by the new-seller incentive`, `Theo settlement: ${pc(H.amz.refBase)} trên giá thực nhận, được hoàn ${pc(H.amz.refDiscShare)} nhờ ưu đãi seller mới`)],
     [L('Ads — vanity (% of revenue)', 'Quảng cáo vanity (% doanh thu)'), k => pc(R[k].adsV), L(`Wayfair Sponsored Products Oct–Dec: ${usd(H.vanity.ads)} on ${usd(H.vanity.gross)} revenue`, `Wayfair SP 10–12: ${usd(H.vanity.ads)} trên ${usd(H.vanity.gross)} doanh thu`)],
     [L('Ads — cart per unit (WF / AMZ)', 'Quảng cáo kệ / unit (WF / AMZ)'), k => `${U2(R[k].adsCartWf)} / ${U2(R[k].adsAmz)}`, L(`Actual: Wayfair ${U2(H.cartWf.q ? H.cartWf.ads / H.cartWf.q : 0)}, Amazon ${U2(H.amz.adsU)} per unit`, `Thực tế: Wayfair ${U2(H.cartWf.q ? H.cartWf.ads / H.cartWf.q : 0)}, Amazon ${U2(H.amz.adsU)} mỗi unit`)],
-    [L('Incidents / damage (vanity / cart)', 'Sự cố / hàng hư (vanity / kệ)'), k => `${pc(P2.sc[k].dmgV)} / ${pc(P2.sc[k].dmgC)}`, L('Share of orders with an incident: Wayfair charges the order back (full wholesale) and it is fulfilled again. Worst shows them but its target is profit BEFORE incidents; Base and Best break even / profit AFTER incidents. Actual Oct–Nov: 5 vanity incidents', 'Tỷ lệ đơn bị sự cố: Wayfair trừ toàn bộ giá sỉ của đơn và phải fulfill lại. Worst vẫn hiện sự cố nhưng mục tiêu là lợi nhuận TRƯỚC sự cố; Base và Best tính hòa vốn / lãi SAU sự cố. Thực tế 10–11: 5 vụ vanity')],
+    [L('Incidents / damage (vanity / cart)', 'Sự cố / hàng hư (vanity / kệ)'), k => `${pc(P2.sc[k].dmgV)} / ${pc(P2.sc[k].dmgC)}`, L('Share of orders with an incident: Wayfair charges the order back (full wholesale) and it is fulfilled again. Profit is shown before and after incidents in every scenario. Actual Oct–Nov: 5 vanity incidents', 'Tỷ lệ đơn bị sự cố: Wayfair trừ toàn bộ giá sỉ của đơn và phải fulfill lại. Mọi kịch bản đều hiện lợi nhuận trước và sau sự cố. Thực tế 10–11: 5 vụ vanity')],
     [L('Returns (vanity WF / cart WF / cart AMZ)', 'Hoàn hàng (vanity WF / kệ WF / kệ AMZ)'), k => `${pc(R[k].retV)} / 0% / ${pc(R[k].retC)}`, L(`Wayfair buyer remorse ${pc(H.brr)}, Wayfair-managed returns deduct ${pct(H.wmr)} of the wholesale; no cart returns on Wayfair so far; Amazon refunds ${pc(H.amz.retRate)}`, `Wayfair khách đổi ý ${pc(H.brr)}, Wayfair-Managed Returns trừ ${pct(H.wmr)} giá sỉ; kệ trên Wayfair chưa có vụ hoàn nào; Amazon hoàn tiền ${pc(H.amz.retRate)}`)],
     [L('Import duty (vanity / cart)', 'Thuế nhập khẩu (vanity / kệ)'), k => `${pct(P2.sc[k].dutyV)} / ${pct(P2.sc[k].dutyC)}`, L('Section 232 at 25%: the vessel left Vietnam in Nov 2026, before the 1 Jan 2027 step-up', 'Section 232 25%: tàu rời Việt Nam 11/2026, trước mốc tăng 1/1/2027')],
   ];
@@ -3223,7 +3243,7 @@ function viewProj2() {
   const uMonths = []; for (let m = '2026-10'; m <= '2027-06'; m = addDays(m + '-01', 32).slice(0, 7)) if (actU[m] || KEYS.some(k => (fcU[k][m] || 0) >= 0.5)) uMonths.push(m);
   const actTot = sum(Object.values(actU), o => o.wf + o.amz);
   const unitsCh = p2UnitsChart(uMonths, Object.fromEntries(Object.entries(actU).filter(([m]) => m <= M.today.slice(0, 7))), fcU, KEYS, COL, NM, { h: 340, w: CW('full'), todayLbl: L('today', 'hôm nay') + ' ' + dV(M.today) });
-  const cmpRows = [[L('Rule', 'Quy tắc'), k => ({ worst: L('Profit before incidents = 0 · sells past 90 days, deeper promotion', 'Lợi nhuận trước sự cố = 0 · bán lố 90 ngày, khuyến mãi sâu hơn'), base: L('Profit after incidents = 0 · within 90 days', 'Lợi nhuận sau sự cố = 0 · bán kịp 90 ngày'), best: L('Profit after incidents > 0 · within 90 days', 'Lợi nhuận sau sự cố > 0 · bán kịp 90 ngày') })[k]],
+  const cmpRows = [[L('Rule', 'Quy tắc'), k => ({ worst: L('Demand 75% of Oct–Dec · deadline 115 days', 'Sức bán 75% so với 10–12 · hạn 115 ngày'), base: L('Demand 100% of Oct–Dec · deadline 90 days', 'Sức bán 100% so với 10–12 · hạn 90 ngày'), best: L('Demand 115% of Oct–Dec · deadline 75 days', 'Sức bán 115% so với 10–12 · hạn 75 ngày') })[k]],
     [L('Sold out after', 'Bán hết sau'), k => `${R[k].W} ${L('days', 'ngày')} · ${dV(R[k].sellout)}`], [L('Sold in the 90 free days', 'Bán trong 90 ngày miễn phí'), k => pct(R[k].T.sold90 / Math.max(R[k].T.sold, 1e-9))],
     [L('Incidents / damage', 'Sự cố / hàng hư'), k => `${pc(P2.sc[k].dmgV)} / ${pc(P2.sc[k].dmgC)}`], [L('Avg discount — vanity (Wayfair)', 'Giảm giá TB — vanity (Wayfair)'), k => pct(R[k].T.vanDisc, 1)], [L('Discount — cart (Wayfair)', 'Giảm giá — kệ (Wayfair)'), k => pct(R[k].cart.dk || 0, 1)],
     [L('Cart net price — Amazon', 'Giá thực nhận kệ — Amazon'), k => U2(R[k].cart.amzNmv || 0)], ['Revenue', k => usd(R[k].T.gross)], ['Net Rev (NMV)', k => usd(R[k].T.nmv)], [L('Storage after 90 days', 'Lưu kho sau 90 ngày'), k => usd(R[k].T.store)],
@@ -3238,7 +3258,11 @@ function viewProj2() {
     `<div class="grid g-2">${donut([{ label: 'Amazon FBM (Multichannel)', v: H.amzU, color: C[2] }, { label: 'Wayfair', v: H.wfU, color: C[0] }], { center: pct(H.split), sub: 'Amazon' })}${splitT}</div>
     <div class="p2-unit"><div><b>Wayfair</b><span>${L('wholesale', 'giá sỉ')} ${U2(cart.wfNmv)} − DDA − fulfill ${U2(P2.ful(0))} − ads ${U2(B.adsCartWf)}</span><em class="${cartWfC < 0 ? 'neg' : ''}">${U2(cartWfC)} ${L('before COGS', 'trước giá vốn')}</em></div><div><b>Amazon</b><span>${L('net', 'thực nhận')} ${U2(cart.amzNmv)} − referral − MCF ${U2(P2.mcf)} − ads ${U2(B.adsAmz)}</span><em class="${cartAmzC < 0 ? 'neg' : ''}">${U2(cartAmzC)} ${L('before COGS', 'trước giá vốn')}</em></div><div><b>${L('Landed cost', 'Giá vốn về kho')}</b><span>${L('FOB + duty + freight (Base)', 'FOB + thuế + cước (Base)')}</span><em>${U2(cart.landed)}</em></div></div>`);
   // ---- SKU table (Base)
-  const skuT = `<div class="tbl-wrap"><table class="tbl p2-sku"><thead><tr><th>SKU</th><th class="num">${L('Qty', 'SL')}</th><th class="num">${L('Plan M1–M4', 'Plan T1–T4')}</th><th class="num">${L('Sold ≤ 90 days', 'Bán ≤ 90 ngày')}</th><th class="num">${L('Sold', 'Đã bán')}</th><th class="num">${L('Wholesale', 'Giá sỉ')}</th><th class="num">${L('Landed cost', 'Giá vốn về kho')}</th><th class="num">${L('Fulfill / unit', 'Fulfill / unit')}</th><th class="num">NMV</th><th class="num">${L('Profit', 'Lãi/lỗ')}</th><th class="num">${L('Profit / unit', 'Lãi / unit')}</th></tr></thead><tbody>${B.rows.map(r => `<tr><td><b>${esc(r.s)}</b><div class="sub">${esc(String(r.name).slice(0, 46))}</div></td><td class="num">${n0(r.q)}</td><td class="num">${(P2.plan[r.s] || []).join(' · ')}</td><td class="num">${n0(r.sold90)}</td><td class="num">${n0(r.sold)}</td><td class="num">${U2(r.wfNmv)}${r.cart ? `<div class="sub">AMZ ${U2(r.amzNmv)}</div>` : ''}</td><td class="num">${U2(r.landed)}</td><td class="num">${U2(r.ful)}${r.cart ? `<div class="sub">MCF ${U2(P2.mcf)}</div>` : ''}</td><td class="num">${usd(r.nmv)}</td><td class="num ${r.profit < 0 ? 'neg' : ''}">${usd(r.profit)}</td><td class="num ${r.profit < 0 ? 'neg' : ''}">${r.sold ? U2(r.profit / r.sold) : '—'}</td></tr>`).join('')}</tbody></table></div>`;
+  const skuT = `<div class="tbl-wrap p2-nos"><table class="tbl p2-sku"><thead><tr><th rowspan="2">SKU</th><th class="num" rowspan="2">${L('Shipment 2', 'Lô 2')}</th><th class="num" rowspan="2">${L('Sold Oct–Dec', 'Đã bán 10–12')}</th><th class="num" rowspan="2">${L('Rate / month (source)', 'Tốc độ / tháng (nguồn)')}</th><th class="num" rowspan="2">${L('Discount Oct–Dec', 'Giảm giá 10–12')}</th>${KEYS.map(k => `<th class="num" colspan="2" style="border-bottom:3px solid ${COL[k]}">${NM[k]}</th>`).join('')}<th class="num" rowspan="2">${L('Profit / unit (Base)', 'Lãi / unit (Base)')}</th></tr>
+    <tr>${KEYS.map(() => `<th class="num">${L('Discount', 'Giảm giá')}</th><th class="num">${L('Sold out (days)', 'Bán hết (ngày)')}</th>`).join('')}</tr></thead><tbody>${B.rows.map(r => { const v = H.vel[r.s];
+      return `<tr><td><b>${esc(r.s)}</b><div class="sub">${esc(String(r.name).slice(0, 44))}</div></td><td class="num">${n0(r.q)}</td><td class="num">${v ? n0(v.n) : '0'}</td><td class="num">${r.liq ? L('clearance', 'xả hàng') : nf1.format(r.v0m)}<div class="sub">${r.liq ? L('no sale in 78 days', '78 ngày không bán') : r.src === 'own' ? L('own sales', 'số bán của mã') : L('from ', 'theo ') + esc(r.src)}</div></td><td class="num">${pct(r.d0, 1)}</td>
+      ${KEYS.map(k => { const x = R[k].rows.find(y => y.s === r.s) || {}; return `<td class="num">${pct(x.dk || 0, 1)}${r.cart ? `<div class="sub">AMZ ${pct(x.amzDisc || 0, 1)}</div>` : ''}</td><td class="num ${x.sellDays > 90 ? 'neg' : ''}">${Math.ceil(x.sellDays || 0)}</td>`; }).join('')}
+      <td class="num ${r.profit < 0 ? 'neg' : ''}">${r.sold ? U2(r.profit / r.sold) : '—'}</td></tr>`; }).join('')}</tbody></table></div>`;
   // ---- fee checklist
   const fee = (p, n, v, src) => `<tr><td><span class="p2-pf ${p}">${p === 'wf' ? 'Wayfair' : p === 'amz' ? 'Amazon' : L('Both', 'Cả 2')}</span></td><td><b>${n}</b></td><td class="num">${v}</td><td class="sub">${src}</td></tr>`;
   const fees = `<div class="tbl-wrap"><table class="tbl p2-fees"><thead><tr><th></th><th>${L('Cost', 'Chi phí')}</th><th class="num">${L('Rate used', 'Mức áp dụng')}</th><th>${L('Source', 'Nguồn')}</th></tr></thead><tbody>
@@ -3472,12 +3496,20 @@ function viewProj2() {
   const mpBody = `<div class="mpb" data-a="on"><div class="xs-bar"><div class="xs-vs">${[['on', L('Include ads', 'Có tính quảng cáo')], ['off', L('Exclude ads', 'Không tính quảng cáo')]].map(([v, l]) => `<button type="button" data-a="${v}" onclick="this.closest('.mpb').dataset.a='${v}'">${l}</button>`).join('')}</div></div><div class="mp-on">${mpView(false)}</div><div class="mp-off">${mpView(true)}</div></div>`;
   const mpCard = card(L('Minimum selling price per SKU — no loss', 'Giá bán tối thiểu theo SKU — để không lỗ'), L('Break-even (BEP) = landed cost (FOB + freight VN→US + duty 25%) + fulfillment (unloading, CastleGate / Multichannel) + platform fees (Wayfair DDA 4%; Amazon referral + coupon) + ads · no incidents, no returns · before G&A', 'Hòa vốn (BEP) = giá vốn (FOB + cước VN→US + thuế 25%) + fulfillment (bốc dỡ, CastleGate / Multichannel) + phí sàn (Wayfair DDA 4%; Amazon phí giới thiệu + coupon) + quảng cáo · không tính sự cố, không tính hoàn hàng · trước G&A'), mpBody);
   const lv = [
-    [L('Promotion depth (used for Base)', 'Mức khuyến mãi (dùng cho Base)'), `${ddB >= 0 ? '+' : ''}${(ddB * 100).toFixed(1)} pt`, L(`Average Wayfair discount ${pct(R.base.T.vanDisc, 1)} on vanities and ${pct(R.base.cart.dk || 0, 1)} on the cart; Amazon net ${usd(R.base.cart.amzNmv || 0, 2)}`, `Giảm giá Wayfair TB ${pct(R.base.T.vanDisc, 1)} cho vanity và ${pct(R.base.cart.dk || 0, 1)} cho kệ; Amazon thực nhận ${usd(R.base.cart.amzNmv || 0, 2)}`)],
+    [L('Extra promotion Base can still absorb', 'Khuyến mãi thêm tối đa Base vẫn hòa vốn'), `${ddB >= 0 ? '+' : ''}${(ddB * 100).toFixed(1)} pt`, L(`Average Wayfair discount ${pct(R.base.T.vanDisc, 1)} on vanities and ${pct(R.base.cart.dk || 0, 1)} on the cart; Amazon net ${usd(R.base.cart.amzNmv || 0, 2)}`, `Giảm giá Wayfair TB ${pct(R.base.T.vanDisc, 1)} cho vanity và ${pct(R.base.cart.dk || 0, 1)} cho kệ; Amazon thực nhận ${usd(R.base.cart.amzNmv || 0, 2)}`)],
     [L('Keep Oct–Dec promotions, cap ads', 'Giữ khuyến mãi như 10–12, giới hạn quảng cáo'), lvAds == null ? L('not enough', 'không đủ') : pct(lvAds, 0) + L(' of current', ' mức hiện tại'), lvAds == null ? L('Even with zero ads Base stays below break-even', 'Dù tắt hết quảng cáo Base vẫn chưa hòa vốn') : L('Ads budget at this share of the Oct–Dec rate', 'Ngân sách quảng cáo bằng tỷ lệ này so với 10–12')],
     [L('Keep Oct–Dec promotions, raise prices', 'Giữ khuyến mãi như 10–12, tăng giá'), lvPx == null ? '—' : `+${(lvPx * 100).toFixed(1)}%`, L('Base cost on Wayfair and Amazon list price raised by this much', 'Tăng base cost Wayfair và giá niêm yết Amazon theo mức này')],
     [L('Nothing changed (Oct–Dec promotions and ads)', 'Không đổi gì (khuyến mãi và quảng cáo như 10–12)'), usd(atHist), L('Base profit if sold out in 90 days at today’s terms', 'Lợi nhuận Base nếu bán hết 90 ngày với điều kiện hiện tại')],
   ];
   const lvT = `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>${L('Lever', 'Đòn bẩy')}</th><th class="num">${L('Needed', 'Mức cần')}</th><th>${L('Meaning', 'Ý nghĩa')}</th></tr></thead><tbody>${lv.map(([a, b, c]) => `<tr><td><b>${a}</b></td><td class="num">${b}</td><td class="sub">${c}</td></tr>`).join('')}</tbody></table></div>`;
+  // ---- scenario comparison charts
+  const sb = (title, f, fmt, note) => card(title, note || '', p2DivBars(KEYS.map(k => ({ label: NM[k], v: f(R[k]), color: COL[k] })), { h: 230, w: CW('half'), fmt }));
+  const pctF = v => (v * 100).toFixed(1) + '%';
+  const curveDays = []; for (let d = 0; d <= 150; d += 5) curveDays.push(d);
+  const curve = lines(curveDays.map(d => d % 15 === 0 ? L('day ', 'ngày ') + d : ''), KEYS.map(k => ({ name: NM[k], color: COL[k], vals: curveDays.map(d => Math.round(sum(R[k].rows, r => r.sold * Math.min(1, d / Math.max(r.sellDays, 1e-9))) / Math.max(1, R[k].T.sold) * 1000) / 10) })), { fmt: v => v + '%', h: 260, w: CW('half'), area: false });
+  const scoreCh = `<div class="grid g-2">${sb(L('Units sold in the 90 free days', 'Số bán trong 90 ngày miễn phí'), r => Math.round(r.T.sold90), n0, L('of 121 units in shipment 2', 'trên 121 units lô 2'))}${card(L('Share of shipment 2 sold, by day', 'Tỷ lệ lô 2 đã bán theo ngày'), L('From Wayfair receipt · day 90 = end of free storage', 'Từ ngày Wayfair nhập kho · ngày 90 = hết miễn phí lưu kho'), curve)}</div>
+    <div class="grid g-2">${sb(L('Net revenue (after promotion)', 'Doanh thu thực (sau khuyến mãi)'), r => Math.round(r.T.nmv), usd, L('Slower demand → deeper promotion → less revenue', 'Bán chậm → khuyến mãi sâu → doanh thu thấp hơn'))}${sb(L('Marketing cost — promotion + ads, % of Rev', 'Chi phí marketing — khuyến mãi + quảng cáo, % Rev'), r => (r.T.promo + r.T.ads) / (r.T.gross || 1), pctF)}</div>
+    <div class="grid g-2">${sb(L('Profit before incidents', 'Lợi nhuận trước sự cố'), r => Math.round(r.T.profitEx), usd)}${sb(L('Profit after incidents', 'Lợi nhuận sau sự cố'), r => Math.round(r.T.profit), usd, L('Contribution, before G&A', 'Lợi nhuận đóng góp, trước G&A'))}</div>`;
   // ================= Excel export (company template) =================
   window.__p2export = async btn => {
     const old = btn && btn.innerHTML; if (btn) { btn.disabled = true; btn.innerHTML = L('Preparing…', 'Đang tạo file…'); }
@@ -3488,7 +3520,7 @@ function viewProj2() {
       const font = (o = {}) => ({ name: 'Lexend', size: 10, ...o }), bd = { top: { style: 'thin', color: { argb: 'FFD9D9D9' } }, left: { style: 'thin', color: { argb: 'FFD9D9D9' } }, bottom: { style: 'thin', color: { argb: 'FFD9D9D9' } }, right: { style: 'thin', color: { argb: 'FFD9D9D9' } } };
       const NF = { u: '$#,##0;[Red]-$#,##0;"$0"', p: '0.00%;[Red]-0.00%', n: '#,##0' }, strip = v => String(v == null ? '' : v).replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>');
       const colL = n => { let s = ''; n++; while (n) { const r = (n - 1) % 26; s = String.fromCharCode(65 + r) + s; n = Math.floor((n - 1) / 26); } return s; };
-      const ruleOf = k => ({ worst: L('Worst Case — profit before incidents = 0, sells past the 90 free storage days with deeper promotion', 'Worst Case — lợi nhuận trước sự cố = 0, bán lố 90 ngày miễn phí lưu kho, khuyến mãi sâu hơn'), base: L('Base Case — profit after incidents = 0, sold out within 90 days', 'Base Case — lợi nhuận sau sự cố = 0, bán hết trong 90 ngày'), best: L('Best Case — profit after incidents > 0, sold out within 90 days', 'Best Case — lợi nhuận sau sự cố > 0, bán hết trong 90 ngày') })[k];
+      const ruleOf = k => ({ worst: L('Worst Case — demand 75% of Oct–Dec actual, sell-out deadline 115 days', 'Worst Case — sức bán 75% so với thực tế 10–12, hạn bán hết 115 ngày'), base: L('Base Case — demand 100% of Oct–Dec actual, sell-out deadline 90 days', 'Base Case — sức bán 100% so với thực tế 10–12, hạn bán hết 90 ngày'), best: L('Best Case — demand 115% of Oct–Dec actual, sell-out deadline 75 days', 'Best Case — sức bán 115% so với thực tế 10–12, hạn bán hết 75 ngày') })[k];
       // one template sheet: A narrow | B label | C Ratio to Rev | D Total | months… | Note
       const tplSheet = (name, k, rows, cols, title, extra) => {
         const ws = wb.addWorksheet(name, { views: [{ state: 'frozen', xSplit: 4, ySplit: 4 }], properties: { defaultRowHeight: 16 } }), L2 = LED[k], c0 = 4, nc = c0 + cols.length;
@@ -3563,15 +3595,16 @@ function viewProj2() {
   ${hero}
   <div class="grid g-1">${card(L('Shipment schedule', 'Lịch tàu thực tế'), L('Partner Home › Inbound order WHS-467016-45830405', 'Partner Home › Inbound order WHS-467016-45830405'), tl)}</div>
   <div class="grid g-1">${card(L('Units sold by month — actual vs projection', 'Số bán theo tháng — thực tế và dự phóng'), L(`Oct–Dec 2026 are actual sales (${n0(actTot)} units, Tried & True excluded) · from Jan 2027 the projection for each scenario, shipment 2 + shipment 1 units still in stock`, `10–12/2026 là số bán thực tế (${n0(actTot)} units, không tính Tried & True) · từ 1/2027 là dự phóng từng kịch bản, gồm lô 2 + hàng lô 1 còn tồn`), unitsCh)}</div>
-  <div class="grid g-1">${card(L('Units by collection, size and platform', 'Số bán theo collection, kích thước và sàn'), L('Solid = actual Oct–Dec 2026 · hatched = projection 2027 for the chosen scenario', 'Phần đặc = thực tế 10–12/2026 · phần gạch chéo = dự phóng 2027 theo kịch bản đang chọn'), `<div class="mixb" data-k="base"><div class="xs-bar"><div class="xs-sc">${KEYS.map(k => `<button type="button" data-k="${k}" onclick="this.closest('.mixb').dataset.k='${k}'" style="--scc:${COL[k]}"><i></i>${NM[k]}</button>`).join('')}</div></div>${KEYS.map(k => `<div class="mix-p mix-${k}">${mixCharts(k)}</div>`).join('')}</div>`)}</div>
-  <div class="grid g-2">${card(L('The three scenarios — what each needs', '3 kịch bản — điều kiện của từng kịch bản'), L('Promotion depth solved so Worst and Base break even; Best uses Base’s price', 'Mức khuyến mãi tính ngược để Worst và Base hòa vốn; Best dùng giá của Base'), cmpT)}${card(L('When shipment 2 sells out', 'Khi nào lô 2 bán hết'), L('Bar = selling window from Wayfair receipt · dashed line = end of 90 free storage days · hatched = paying storage', 'Thanh = thời gian bán từ ngày Wayfair nhập kho · vạch đứt = hết 90 ngày miễn phí lưu kho · phần gạch chéo = phải trả phí lưu kho'), ganttCh)}</div>
+  <div class="grid g-1">${card(L('Units by collection, size and platform', 'Số bán theo collection, kích thước và sàn'), L('Solid = actual Oct–Dec 2026 · hatched = shipment 2 + shipment 1 stock to sell in 2027 · the same in every scenario because every scenario sells everything (only the timing and price differ)', 'Phần đặc = thực tế 10–12/2026 · gạch chéo = lô 2 + tồn lô 1 bán trong 2027 · giống nhau ở cả 3 kịch bản vì kịch bản nào cũng bán hết (chỉ khác thời gian và giá)'), mixCharts('base'))}</div>
+  <div class="grid g-1">${card(L('The three scenarios side by side', 'So sánh 3 kịch bản'), L('Shipment 2 · every bar carries its value', 'Lô 2 · mỗi cột ghi sẵn số'), scoreCh)}</div>
+  <div class="grid g-2">${card(L('The three scenarios — what each needs', '3 kịch bản — điều kiện của từng kịch bản'), L('Promotion and profit are results of each SKU’s demand', 'Khuyến mãi và lợi nhuận là kết quả từ sức bán của từng SKU'), cmpT)}${card(L('When shipment 2 sells out', 'Khi nào lô 2 bán hết'), L('Bar = selling window from Wayfair receipt · dashed line = end of 90 free storage days · hatched = paying storage', 'Thanh = thời gian bán từ ngày Wayfair nhập kho · vạch đứt = hết 90 ngày miễn phí lưu kho · phần gạch chéo = phải trả phí lưu kho'), ganttCh)}</div>
   <div class="grid g-1">${mpCard}</div>
   <div class="grid g-1">${xsCard}</div>
   <div class="grid g-1">${card(L('P&L by scenario', 'P&L theo kịch bản'), L('Whole shipment; profit before G&A', 'Cả lô hàng; lợi nhuận trước chi phí quản lý'), plT)}</div>
   <div class="grid g-1">${card(L('How Base breaks even', 'Cách để Base hòa vốn'), L('Each line alone brings Base (sold out in 90 days) to profit = 0', 'Mỗi dòng một cách riêng để Base (bán hết 90 ngày) có lợi nhuận = 0'), lvT)}</div>
   <div class="grid g-1">${card(L('Scenario drivers', 'Các yếu tố của từng kịch bản'), L('Base = Oct–Dec actuals, promotion solved for break-even', 'Base = số thực tế 10–12, khuyến mãi tính ngược để hòa vốn'), drvT)}</div>
   <div class="grid g-1">${splitCard}</div>
-  <div class="grid g-1">${card(L('By SKU — Base Case', 'Theo SKU — Base Case'), L('Landed cost = FOB + duty + freight; profit after all fees', 'Giá vốn về kho = FOB + thuế + cước; lãi sau toàn bộ chi phí'), skuT)}</div>
+  <div class="grid g-1">${card(L('Demand by SKU — the basis of the projection', 'Sức bán theo SKU — căn cứ dự phóng'), L('Rate = units per month while in stock in Oct–Dec 2026 · discount and sell-out days are the model’s result for each scenario · red = past the 90 free days', 'Tốc độ = số bán mỗi tháng khi còn hàng, 10–12/2026 · giảm giá và số ngày bán hết là kết quả mô hình cho từng kịch bản · đỏ = lố 90 ngày miễn phí'), skuT)}</div>
   <div class="grid g-1">${card(L('Cost review — both platforms', 'Rà soát chi phí — cả 2 sàn'), L('Every cost line in the projection and where the number comes from', 'Từng khoản chi phí trong projection và nguồn số liệu'), fees)}</div>
   <div class="grid g-1">${card(L('Differences vs the planning sheet', 'Điểm khác so với sheet kế hoạch'), '', `<ul class="p2-iss">${issues.map(x => `<li>${x}</li>`).join('')}</ul>`)}</div>
   </div>`;
