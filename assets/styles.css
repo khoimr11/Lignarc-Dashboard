@@ -1051,3 +1051,5 @@ body.p2-lock{overflow:hidden}
 
 .mpb .mp-off{display:none}.mpb[data-a=off] .mp-on{display:none}.mpb[data-a=off] .mp-off{display:block}
 .mpb[data-a=on] .xs-vs [data-a=on],.mpb[data-a=off] .xs-vs [data-a=off]{background:var(--glass-strong,#fff);box-shadow:0 1px 4px #0002}
+
+.p2-xl{margin-right:8px;background:#ff9900;border-color:#ff9900;color:#1f1f1f}.p2-cmp td:first-child{font-weight:600}.p2-cmp td.num{white-space:normal}
