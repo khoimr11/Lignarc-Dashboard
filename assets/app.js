@@ -2974,14 +2974,15 @@ const P2 = {
   // Demand-driven model. Each SKU's sell-through rate comes from its actual Oct–Dec 2026 sales while in stock (Tried & True excluded).
   // The Black Friday / Cyber Monday peak is offset by the reviews and ratings the listings have now, so Base = 100% of that rate.
   // Promotion is the result: to sell out by the scenario deadline the discount moves by 1 point per 3% of extra demand (+5 points → +15% units).
-  // If demand is ahead of the deadline the discount drops, but by at most 10 points (the SKU then simply sells out earlier).
-  elast: 3, cutMax: 0.10, maxDisc: 0.60,
+  // Every scenario aims to sell out inside the 90 free storage days. If demand is ahead, the discount drops by at most `cut`; if behind, it rises by at most `up`
+  // (Worst can only add 10 points, so its slow SKUs run past day 90). A SKU with demand to spare simply sells out earlier.
+  elast: 3, maxDisc: 0.60,
   liq: { CQ6J: 0.50 },                                        // no sale in 78 days: cleared at ~50% off within the deadline
   proxy: { V96I: ['QKWX', 1], NRFR: ['AT6P', 0.5], '52N8': ['K1A1', 1] },   // SKUs without usable history borrow a sister SKU's rate
   sc: {
-    worst: { recv: 5, dem: 0.75, days: 115, adsV: 0.08, adsCartWf: 15, adsAmz: 14, refDisc: false, dmgV: 0.09, dmgC: 0.02, retV: 0.05, retC: 0.05, ttV: 0, ttC: 0, dutyV: 0.25, dutyC: 0.25 },
-    base:  { recv: 5, dem: 1.00, days: 90, adsV: null, adsCartWf: null, adsAmz: null, refDisc: true, dmgV: 0.09, dmgC: 0.02, retV: null, retC: null, ttV: 0, ttC: 0, dutyV: 0.25, dutyC: 0.25 },
-    best:  { recv: 3, dem: 1.15, days: 75, adsV: 0.045, adsCartWf: 6, adsAmz: 8, refDisc: true, dmgV: 0.04, dmgC: 0.01, retV: 0.02, retC: 0.015, ttV: 0, ttC: 0, dutyV: 0.25, dutyC: 0.25 },
+    worst: { recv: 5, dem: 0.75, days: 90, cut: 0, up: 0.10, adsV: 0.08, adsCartWf: 15, adsAmz: 14, refDisc: false, dmgV: 0.09, dmgC: 0.02, retV: 0.05, retC: 0.05, ttV: 0, ttC: 0, dutyV: 0.25, dutyC: 0.25 },
+    base:  { recv: 5, dem: 1.00, days: 90, cut: 0.05, up: 0.20, adsV: null, adsCartWf: null, adsAmz: null, refDisc: true, dmgV: 0.09, dmgC: 0.02, retV: null, retC: null, ttV: 0, ttC: 0, dutyV: 0.25, dutyC: 0.25 },
+    best:  { recv: 3, dem: 1.15, days: 90, cut: 0.10, up: 0.20, adsV: 0.045, adsCartWf: 6, adsAmz: 8, refDisc: true, dmgV: 0.04, dmgC: 0.01, retV: 0.02, retC: 0.015, ttV: 0, ttC: 0, dutyV: 0.25, dutyC: 0.25 },
   },
 };
 function p2Hist() {
@@ -3044,7 +3045,7 @@ function p2Run(key, H, o = {}) {
     const vh = H.velOf(s), d0 = vh.d0, req = N / W, liq = P2.liq[s];
     let dSku, vDay;
     if (liq != null) { dSku = liq; vDay = req; }
-    else { const v0 = vh.v * sc.dem; dSku = Math.min(P2.maxDisc, Math.max(Math.max(0, d0 - P2.cutMax), d0 + (req / v0 - 1) / P2.elast)); vDay = v0 * Math.max(0.1, 1 + P2.elast * (dSku - d0)); }
+    else { const v0 = vh.v * sc.dem; dSku = Math.min(P2.maxDisc, d0 + sc.up, Math.max(Math.max(0, d0 - sc.cut), d0 + (req / v0 - 1) / P2.elast)); vDay = v0 * Math.max(0.1, 1 + P2.elast * (dSku - d0)); }
     const base = (pr.base || 0) * (1 + px), dk = clamp(dSku + dd), wfNmv = base * (1 - dk);
     const amzList = H.amz.list * (1 + px), amzDisc = clamp(H.amz.promoRate + (dSku - d0) + dd), amzNmv = amzList * (1 - amzDisc), refRate = H.amz.refBase * (1 + H.amz.refTax) * (sc.refDisc ? 1 - H.amz.refDiscShare : 1);
     const sellDays = N / vDay;
@@ -3213,8 +3214,8 @@ function viewProj2() {
   const pc = v => pct(v, 1), drv = [
     [L('Received by Wayfair (day 1)', 'Wayfair báo nhập kho (ngày 1)'), k => dV(R[k].start), L('CastleGate Jacksonville ETA 26 Jan + receiving days', 'ETA CastleGate Jacksonville 26/1 + số ngày nhận hàng')],
     [L('Demand vs Oct–Dec actual', 'Sức bán so với thực tế 10–12'), k => pct(P2.sc[k].dem), L('Each SKU’s own rate while in stock in Oct–Dec (Tried & True excluded). The Black Friday / Cyber Monday peak is offset by the reviews and ratings the listings now have, so Base = 100%; Worst 75% (post-holiday slump), Best 115% (spring renovation season)', 'Tốc độ bán thực tế khi còn hàng của từng SKU tháng 10–12 (không tính Tried & True). Đỉnh Black Friday – Cyber Monday được bù bởi review / rating listing đã có, nên Base = 100%; Worst 75% (chững sau lễ), Best 115% (mùa sửa nhà mùa xuân)')],
-    [L('Sell-out deadline', 'Hạn bán hết'), k => `${P2.sc[k].days} ${L('days', 'ngày')} → ${R[k].W} ${L('days', 'ngày')}`, L('Target days from Wayfair receipt → actual days when the slowest SKU sells out. A SKU with demand to spare sells out earlier', 'Hạn mục tiêu từ ngày Wayfair nhập kho → số ngày thực tế khi SKU chậm nhất bán hết. SKU dư sức bán sẽ hết sớm hơn')],
-    [L('Promotion response', 'Độ nhạy với khuyến mãi'), k => '+5 pt → +15%', L('Deeper discount to sell faster: every 5 points of extra discount adds 15% units. When demand is ahead, the discount drops by at most 10 points. CQ6J (no sale in 78 days) is cleared at ~50% off', 'Muốn bán nhanh hơn phải giảm giá sâu hơn: mỗi 5 điểm giảm giá thêm tăng 15% số bán. Khi dư sức bán, giảm giá chỉ hạ tối đa 10 điểm. CQ6J (78 ngày không bán được) xả ~50%')],
+    [L('Discount can move (vs Oct–Dec)', 'Biên độ chỉnh giảm giá (so với 10–12)'), k => `−${Math.round(P2.sc[k].cut * 100)} / +${Math.round(P2.sc[k].up * 100)} pt`, L('All scenarios aim to sell out within the 90 free days. Ahead of demand → discount drops by at most the first number; behind → rises by at most the second. Worst can only add 10 points, so slow SKUs run past day 90', 'Cả 3 kịch bản đều nhắm bán hết trong 90 ngày miễn phí. Dư sức bán → giảm giá hạ tối đa số đầu; thiếu sức bán → tăng tối đa số sau. Worst chỉ tăng được 10 điểm nên SKU chậm sẽ lố 90 ngày')],
+    [L('Promotion response', 'Độ nhạy với khuyến mãi'), k => '+5 pt → +15%', L('Deeper discount to sell faster: every 5 points of extra discount adds 15% units (and 5 points less removes 15%). CQ6J (no sale in 78 days) is cleared at ~50% off', 'Muốn bán nhanh hơn phải giảm giá sâu hơn: mỗi 5 điểm giảm giá thêm tăng 15% số bán (bớt 5 điểm thì giảm 15%). CQ6J (78 ngày không bán được) xả ~50%')],
     [L('Avg discount vs Oct–Dec (vanity, Wayfair)', 'Giảm giá TB so với 10–12 (vanity, Wayfair)'), k => { const v = R[k].T.vanDisc - H.vanDisc; return `${v >= 0 ? '+' : ''}${(v * 100).toFixed(1)} pt`; }, L('Result of the demand model, weighted by units', 'Kết quả của mô hình sức bán, bình quân theo số bán')],
     [L('Wayfair discount (vanity, avg)', 'Mức giảm giá Wayfair (vanity, TB)'), k => pc(R[k].T.vanDisc), L(`Actual Oct–Dec: ${pc(H.vanDisc)} off base cost`, `Thực tế 10–12: giảm ${pc(H.vanDisc)} so với base cost`)],
     [L('Cart: Wayfair discount', 'Kệ: giảm giá Wayfair'), k => pc(R[k].cart.dk || 0), L(`Actual ${pc(H.disc('5C8N') ?? 0.44)} off base $62.50`, `Thực tế giảm ${pc(H.disc('5C8N') ?? 0.44)} so với base $62.50`)],
@@ -3243,7 +3244,7 @@ function viewProj2() {
   const uMonths = []; for (let m = '2026-10'; m <= '2027-06'; m = addDays(m + '-01', 32).slice(0, 7)) if (actU[m] || KEYS.some(k => (fcU[k][m] || 0) >= 0.5)) uMonths.push(m);
   const actTot = sum(Object.values(actU), o => o.wf + o.amz);
   const unitsCh = p2UnitsChart(uMonths, Object.fromEntries(Object.entries(actU).filter(([m]) => m <= M.today.slice(0, 7))), fcU, KEYS, COL, NM, { h: 340, w: CW('full'), todayLbl: L('today', 'hôm nay') + ' ' + dV(M.today) });
-  const cmpRows = [[L('Rule', 'Quy tắc'), k => ({ worst: L('Demand 75% of Oct–Dec · deadline 115 days', 'Sức bán 75% so với 10–12 · hạn 115 ngày'), base: L('Demand 100% of Oct–Dec · deadline 90 days', 'Sức bán 100% so với 10–12 · hạn 90 ngày'), best: L('Demand 115% of Oct–Dec · deadline 75 days', 'Sức bán 115% so với 10–12 · hạn 75 ngày') })[k]],
+  const cmpRows = [[L('Rule', 'Quy tắc'), k => ({ worst: L('Demand 75% of Oct–Dec · discount can only rise (max +10 pt)', 'Sức bán 75% so với 10–12 · giảm giá chỉ tăng (tối đa +10 điểm)'), base: L('Demand 100% of Oct–Dec · discount −5 / +20 pt', 'Sức bán 100% so với 10–12 · giảm giá −5 / +20 điểm'), best: L('Demand 115% of Oct–Dec · discount −10 / +20 pt', 'Sức bán 115% so với 10–12 · giảm giá −10 / +20 điểm') })[k]],
     [L('Sold out after', 'Bán hết sau'), k => `${R[k].W} ${L('days', 'ngày')} · ${dV(R[k].sellout)}`], [L('Sold in the 90 free days', 'Bán trong 90 ngày miễn phí'), k => pct(R[k].T.sold90 / Math.max(R[k].T.sold, 1e-9))],
     [L('Incidents / damage', 'Sự cố / hàng hư'), k => `${pc(P2.sc[k].dmgV)} / ${pc(P2.sc[k].dmgC)}`], [L('Avg discount — vanity (Wayfair)', 'Giảm giá TB — vanity (Wayfair)'), k => pct(R[k].T.vanDisc, 1)], [L('Discount — cart (Wayfair)', 'Giảm giá — kệ (Wayfair)'), k => pct(R[k].cart.dk || 0, 1)],
     [L('Cart net price — Amazon', 'Giá thực nhận kệ — Amazon'), k => U2(R[k].cart.amzNmv || 0)], ['Revenue', k => usd(R[k].T.gross)], ['Net Rev (NMV)', k => usd(R[k].T.nmv)], [L('Storage after 90 days', 'Lưu kho sau 90 ngày'), k => usd(R[k].T.store)],
@@ -3520,7 +3521,7 @@ function viewProj2() {
       const font = (o = {}) => ({ name: 'Lexend', size: 10, ...o }), bd = { top: { style: 'thin', color: { argb: 'FFD9D9D9' } }, left: { style: 'thin', color: { argb: 'FFD9D9D9' } }, bottom: { style: 'thin', color: { argb: 'FFD9D9D9' } }, right: { style: 'thin', color: { argb: 'FFD9D9D9' } } };
       const NF = { u: '$#,##0;[Red]-$#,##0;"$0"', p: '0.00%;[Red]-0.00%', n: '#,##0' }, strip = v => String(v == null ? '' : v).replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>');
       const colL = n => { let s = ''; n++; while (n) { const r = (n - 1) % 26; s = String.fromCharCode(65 + r) + s; n = Math.floor((n - 1) / 26); } return s; };
-      const ruleOf = k => ({ worst: L('Worst Case — demand 75% of Oct–Dec actual, sell-out deadline 115 days', 'Worst Case — sức bán 75% so với thực tế 10–12, hạn bán hết 115 ngày'), base: L('Base Case — demand 100% of Oct–Dec actual, sell-out deadline 90 days', 'Base Case — sức bán 100% so với thực tế 10–12, hạn bán hết 90 ngày'), best: L('Best Case — demand 115% of Oct–Dec actual, sell-out deadline 75 days', 'Best Case — sức bán 115% so với thực tế 10–12, hạn bán hết 75 ngày') })[k];
+      const ruleOf = k => ({ worst: L('Worst Case — demand 75% of Oct–Dec actual; discount can only rise, max +10 points; slow SKUs run past the 90 free days', 'Worst Case — sức bán 75% so với thực tế 10–12; giảm giá chỉ tăng, tối đa +10 điểm; SKU chậm lố 90 ngày miễn phí'), base: L('Base Case — demand 100% of Oct–Dec actual; discount −5 / +20 points to sell out within 90 days', 'Base Case — sức bán 100% so với thực tế 10–12; giảm giá −5 / +20 điểm để bán hết trong 90 ngày'), best: L('Best Case — demand 115% of Oct–Dec actual; discount −10 / +20 points to sell out within 90 days', 'Best Case — sức bán 115% so với thực tế 10–12; giảm giá −10 / +20 điểm để bán hết trong 90 ngày') })[k];
       // one template sheet: A narrow | B label | C Ratio to Rev | D Total | months… | Note
       const tplSheet = (name, k, rows, cols, title, extra) => {
         const ws = wb.addWorksheet(name, { views: [{ state: 'frozen', xSplit: 4, ySplit: 4 }], properties: { defaultRowHeight: 16 } }), L2 = LED[k], c0 = 4, nc = c0 + cols.length;
