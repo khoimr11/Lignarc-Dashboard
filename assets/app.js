@@ -2977,6 +2977,9 @@ const P2 = {
   // Every scenario aims to sell out inside the 90 free storage days. If demand is ahead, the discount drops by at most `cut`; if behind, it rises by at most `up`
   // (Worst can only add 10 points, so its slow SKUs run past day 90). A SKU with demand to spare simply sells out earlier.
   elast: 3, maxDisc: 0.60,
+  // ramp-up after arrival, taken from the monthly shape of the planning sheet (2nd Shipment): month 1 ≈ 20% of full selling pace, month 2 80–100%, then 100%.
+  // Applied per calendar day, so a short month such as February sells fewer units. Month 1 = the first full month after Wayfair receipt.
+  rampV: [0.18, 1, 1, 1], rampC: [0.2, 0.8, 1, 1],
   liq: { CQ6J: 0.50 },                                        // no sale in 78 days: cleared at ~50% off within the deadline
   proxy: { V96I: ['QKWX', 1], NRFR: ['AT6P', 0.5], '52N8': ['K1A1', 1] },   // SKUs without usable history borrow a sister SKU's rate
   sc: {
@@ -3024,6 +3027,8 @@ function p2Run(key, H, o = {}) {
   const adsV = (sc.adsV ?? (H.vanity.gross ? H.vanity.ads / H.vanity.gross : 0.059)) * adsK, adsCartWf = (sc.adsCartWf ?? (H.cartWf.q ? H.cartWf.ads / H.cartWf.q : 11.7)) * adsK, adsAmz = (sc.adsAmz ?? H.amz.adsU) * adsK;
   const retV = sc.retV ?? H.brr, retC = sc.retC ?? H.amz.retRate;
   const start = addDays(P2.eta, sc.recv), end = P2.end, free = addDays(start, 89), nMax = diffDays(start, end) + 1;
+  const mIdx = d => Math.max(0, (+d.slice(0, 4) - +start.slice(0, 4)) * 12 + (+d.slice(5, 7) - +start.slice(5, 7)) - (+start.slice(8, 10) >= 25 ? 1 : 0));
+  const rampV = Array.from({ length: nMax }, (_, i) => P2.rampV[Math.min(3, mIdx(addDays(start, i)))]), rampC = Array.from({ length: nMax }, (_, i) => P2.rampC[Math.min(3, mIdx(addDays(start, i)))]);
   const months = []; for (let m = '2026-09'; m <= end.slice(0, 7); m = addDays(m + '-01', 32).slice(0, 7)) months.push(m);
   const cash = Object.fromEntries(months.map(m => [m, 0])), units = Object.fromEntries(months.map(m => [m, { wf: 0, amz: 0, v: 0 }]));
   const MK = ['u', 'uV', 'uC', 'rev', 'gmv', 'nmv', 'ngmv', 'promo', 'ads', 'cogs', 'fob', 'whs', 'mcf', 'plat', 'dda', 'ret', 'dmg', 'tt', 'cRev', 'cPromo', 'cDda', 'cRet', 'cPlat', 'cMcf', 'cWhs', 'cHold', 'cAds', 'cLog', 'cDuty', 'cFob', 'cDep', 'cBal', 'cFix', 'uBuyV', 'uBuyC'];
@@ -3042,18 +3047,18 @@ function p2Run(key, H, o = {}) {
     const tt = Math.min(q, cart ? sc.ttC : (ttList.indexOf(s) > -1 && ttList.indexOf(s) < sc.ttV ? 1 : 0)), dmg = cart ? sc.dmgC : sc.dmgV, ret = cart ? retC : retV, retW = cart ? 0 : retV, share = cart ? H.split : 0;
     const N = q - tt;   // every unit is sold and invoiced; incidents are charged back as a cost line
     // demand → promotion: required rate to sell out by the deadline vs. the SKU's own rate (× scenario demand)
-    const vh = H.velOf(s), d0 = vh.d0, req = N / W, liq = P2.liq[s];
+    const RA = cart ? rampC : rampV, EW = RA.slice(0, W).reduce((a, b) => a + b, 0), vh = H.velOf(s), d0 = vh.d0, req = N / EW, liq = P2.liq[s];   // req = full-pace daily rate needed to sell out by day W given the ramp
     let dSku, vDay;
     if (liq != null) { dSku = liq; vDay = req; }
     else { const v0 = vh.v * sc.dem; dSku = Math.min(P2.maxDisc, d0 + sc.up, Math.max(Math.max(0, d0 - sc.cut), d0 + (req / v0 - 1) / P2.elast)); vDay = v0 * Math.max(0.1, 1 + P2.elast * (dSku - d0)); }
     const base = (pr.base || 0) * (1 + px), dk = clamp(dSku + dd), wfNmv = base * (1 - dk);
     const amzList = H.amz.list * (1 + px), amzDisc = clamp(H.amz.promoRate + (dSku - d0) + dd), amzNmv = amzList * (1 - amzDisc), refRate = H.amz.refBase * (1 + H.amz.refTax) * (sc.refDisc ? 1 - H.amz.refDiscShare : 1);
-    const sellDays = Math.ceil(N / vDay - 1e-9);   // whole units: the last unit goes out on this day
+    let sellDays = N > 0 ? nMax : 0, cumR = 0; const cs = [];
     let stock = q - tt, sold = 0, sold90 = 0, storeC = 0, wfU = 0, amzU = 0, dmgU = 0, incC = 0, amzCum = 0; const rm = {};
     for (let i = 0; sold < N - 1e-9 && i < nMax; i++) {
       // units are whole: cumulative sales follow the daily rate rounded down, so each day sells 0, 1, 2… units
-      const d = addDays(start, i), paid = Math.min(N, Math.floor(vDay * (i + 1) + 1e-9)) - sold;
-      stock -= paid; sold += paid; dmgU += paid * dmg; if (i < 90) sold90 += paid;
+      cumR += RA[i] ?? 1; const d = addDays(start, i), paid = Math.min(N, Math.floor(vDay * cumR + 1e-9)) - sold;
+      stock -= paid; sold += paid; dmgU += paid * dmg; if (i < 90) sold90 += paid; if (sold >= N && sellDays === nMax) sellDays = i + 1; cs.push(sold);
       const aC = Math.round(share * (sold)), a = aC - amzCum, w = paid - a; amzCum = aC; wfU += w; amzU += a; const m = d.slice(0, 7); if (units[m]) { units[m].wf += w; units[m].amz += a; if (!cart) units[m].v += paid; }
       // cash timing: Wayfair pays 61 days after shipping, Amazon ~14 days; CastleGate bills the next month; ads same month
       const adsD = cart ? w * adsCartWf + a * adsAmz : w * base * adsV, incW = w * dmg * wfNmv, incA = a * dmg * amzNmv, dmgFul = w * dmg * ful + a * dmg * P2.mcf; incC += incW + incA + dmgFul;
@@ -3072,7 +3077,7 @@ function p2Run(key, H, o = {}) {
     }
     stock = Math.max(0, stock);
     const gross = wfU * base + amzU * amzList, nmv = wfU * wfNmv + amzU * amzNmv;
-    const r = { v0m: vh.v * 30.4, src: vh.src, d0, dSku, vDaym: vDay * 30.4, sellDays, liq: liq != null, mo: rm, s, name: pr.name || s, size: sz, cart, q, tt, sold, sold90, left: stock, wfU, amzU, dmgU, base, wfNmv, amzList, amzNmv, dk, amzDisc, landed, fob, logi, duty, unload, ful, ft3,
+    const r = { v0m: vh.v * 30.4, src: vh.src, d0, dSku, vDaym: vDay * 30.4, sellDays, cs, liq: liq != null, mo: rm, s, name: pr.name || s, size: sz, cart, q, tt, sold, sold90, left: stock, wfU, amzU, dmgU, base, wfNmv, amzList, amzNmv, dk, amzDisc, landed, fob, logi, duty, unload, ful, ft3,
       gross, promo: gross - nmv, nmv, dda: wfU * wfNmv * 0.04, ref: amzU * amzNmv * refRate, coupon: amzU * H.amz.couponU,
       cogsSold: sold * landed, fobSold: sold * fob, dutySold: sold * fob * (duty + P2.mpfHmf), freightSold: sold * logi, unloadAll: q * unload,
       fulC: wfU * ful, mcfC: amzU * P2.mcf, ads: cart ? wfU * adsCartWf + amzU * adsAmz : wfU * base * adsV,
@@ -3216,6 +3221,7 @@ function viewProj2() {
     [L('Received by Wayfair (day 1)', 'Wayfair báo nhập kho (ngày 1)'), k => dV(R[k].start), L('CastleGate Jacksonville ETA 26 Jan + receiving days', 'ETA CastleGate Jacksonville 26/1 + số ngày nhận hàng')],
     [L('Demand vs Oct–Dec actual', 'Sức bán so với thực tế 10–12'), k => pct(P2.sc[k].dem), L('Each SKU’s own rate while in stock in Oct–Dec (Tried & True excluded). The Black Friday / Cyber Monday peak is offset by the reviews and ratings the listings now have, so Base = 100%; Worst 75% (post-holiday slump), Best 115% (spring renovation season)', 'Tốc độ bán thực tế khi còn hàng của từng SKU tháng 10–12 (không tính Tried & True). Đỉnh Black Friday – Cyber Monday được bù bởi review / rating listing đã có, nên Base = 100%; Worst 75% (chững sau lễ), Best 115% (mùa sửa nhà mùa xuân)')],
     [L('Discount can move (vs Oct–Dec)', 'Biên độ chỉnh giảm giá (so với 10–12)'), k => `−${Math.round(P2.sc[k].cut * 100)} / +${Math.round(P2.sc[k].up * 100)} pt`, L('All scenarios aim to sell out within the 90 free days. Ahead of demand → discount drops by at most the first number; behind → rises by at most the second. Worst can only add 10 points, so slow SKUs run past day 90', 'Cả 3 kịch bản đều nhắm bán hết trong 90 ngày miễn phí. Dư sức bán → giảm giá hạ tối đa số đầu; thiếu sức bán → tăng tối đa số sau. Worst chỉ tăng được 10 điểm nên SKU chậm sẽ lố 90 ngày')],
+    [L('Ramp-up after arrival', 'Nhịp bán sau khi hàng về'), k => '20% → 80–100% → 100%', L('Monthly shape of the planning sheet (2nd Shipment): first full month after receipt ≈ 20% of full pace (vanity 18%, cart 20%), second month 100% / 80%, then 100%. Counted per calendar day, so February (28 days) sells fewer units', 'Theo nhịp tháng của sheet 2nd Shipment: tháng đầu sau khi nhập kho ≈ 20% sức bán (vanity 18%, kệ 20%), tháng thứ 2 100% / 80%, sau đó 100%. Tính theo ngày lịch nên tháng 2 (28 ngày) bán ít hơn')],
     [L('Promotion response', 'Độ nhạy với khuyến mãi'), k => '+5 pt → +15%', L('Deeper discount to sell faster: every 5 points of extra discount adds 15% units (and 5 points less removes 15%). CQ6J (no sale in 78 days) is cleared at ~50% off', 'Muốn bán nhanh hơn phải giảm giá sâu hơn: mỗi 5 điểm giảm giá thêm tăng 15% số bán (bớt 5 điểm thì giảm 15%). CQ6J (78 ngày không bán được) xả ~50%')],
     [L('Avg discount vs Oct–Dec (vanity, Wayfair)', 'Giảm giá TB so với 10–12 (vanity, Wayfair)'), k => { const v = R[k].T.vanDisc - H.vanDisc; return `${v >= 0 ? '+' : ''}${(v * 100).toFixed(1)} pt`; }, L('Result of the demand model, weighted by units', 'Kết quả của mô hình sức bán, bình quân theo số bán')],
     [L('Wayfair discount (vanity, avg)', 'Mức giảm giá Wayfair (vanity, TB)'), k => pc(R[k].T.vanDisc), L(`Actual Oct–Dec: ${pc(H.vanDisc)} off base cost`, `Thực tế 10–12: giảm ${pc(H.vanDisc)} so với base cost`)],
@@ -3508,7 +3514,7 @@ function viewProj2() {
   const sb = (title, f, fmt, note) => card(title, note || '', p2DivBars(KEYS.map(k => ({ label: NM[k], v: f(R[k]), color: COL[k] })), { h: 230, w: CW('half'), fmt }));
   const pctF = v => (v * 100).toFixed(1) + '%';
   const curveDays = []; for (let d = 0; d <= 150; d += 5) curveDays.push(d);
-  const curve = lines(curveDays.map(d => d % 15 === 0 ? L('day ', 'ngày ') + d : ''), KEYS.map(k => ({ name: NM[k], color: COL[k], vals: curveDays.map(d => Math.round(sum(R[k].rows, r => r.sold * Math.min(1, d / Math.max(r.sellDays, 1e-9))) / Math.max(1, R[k].T.sold) * 1000) / 10) })), { fmt: v => v + '%', h: 260, w: CW('half'), area: false });
+  const curve = lines(curveDays.map(d => d % 15 === 0 ? L('day ', 'ngày ') + d : ''), KEYS.map(k => ({ name: NM[k], color: COL[k], vals: curveDays.map(d => Math.round(sum(R[k].rows, r => d === 0 ? 0 : (r.cs[Math.min(d, r.cs.length) - 1] ?? r.sold)) / Math.max(1, R[k].T.sold) * 1000) / 10) })), { fmt: v => v + '%', h: 260, w: CW('half'), area: false });
   const scoreCh = `<div class="grid g-2">${sb(L('Units sold in the 90 free days', 'Số bán trong 90 ngày miễn phí'), r => Math.round(r.T.sold90), n0, L('of 121 units in shipment 2', 'trên 121 units lô 2'))}${card(L('Share of shipment 2 sold, by day', 'Tỷ lệ lô 2 đã bán theo ngày'), L('From Wayfair receipt · day 90 = end of free storage', 'Từ ngày Wayfair nhập kho · ngày 90 = hết miễn phí lưu kho'), curve)}</div>
     <div class="grid g-2">${sb(L('Net revenue (after promotion)', 'Doanh thu thực (sau khuyến mãi)'), r => Math.round(r.T.nmv), usd, L('Slower demand → deeper promotion → less revenue', 'Bán chậm → khuyến mãi sâu → doanh thu thấp hơn'))}${sb(L('Marketing cost — promotion + ads, % of Rev', 'Chi phí marketing — khuyến mãi + quảng cáo, % Rev'), r => (r.T.promo + r.T.ads) / (r.T.gross || 1), pctF)}</div>
     <div class="grid g-2">${sb(L('Profit before incidents', 'Lợi nhuận trước sự cố'), r => Math.round(r.T.profitEx), usd)}${sb(L('Profit after incidents', 'Lợi nhuận sau sự cố'), r => Math.round(r.T.profit), usd, L('Contribution, before G&A', 'Lợi nhuận đóng góp, trước G&A'))}</div>`;
