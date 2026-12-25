@@ -3109,7 +3109,7 @@ function p2DivBars(items, { h = 280, w = CW('half'), fmt = usd } = {}) {
   let s = `<svg viewBox="0 0 ${w} ${h}" role="img" aria-label="bars"><line class="axis" x1="${L}" x2="${w - R}" y1="${y(0)}" y2="${y(0)}"/>`;
   items.forEach((it, i) => { const x = L + band * i + (band - bw) / 2, y0 = y(Math.max(0, it.v)), y1 = y(Math.min(0, it.v));
     s += `<g data-tip="${esc(tipRows(it.label, [['', fmt(it.v)], ...(it.note ? [['', it.note]] : [])]))}"><rect class="hit" x="${L + band * i}" y="${T}" width="${band}" height="${ch}"/><path class="bar" d="${rr(x, y0, bw, Math.max(2, y1 - y0), 6)}" fill="${it.color}"/>
-      <text class="p2-big-lbl" x="${x + bw / 2}" y="${it.v >= 0 ? y0 - 10 : y1 + 24}" text-anchor="middle" fill="${it.v < 0 ? cssv('--crit-ink') || it.color : 'currentColor'}">${esc(fmt(it.v))}</text>
+      <text class="p2-big-lbl" x="${x + bw / 2}" y="${it.v >= 0 ? y0 - 10 : y1 - 12}" text-anchor="middle" style="fill:${it.v < 0 ? '#fff' : 'currentColor'}">${esc(fmt(it.v))}</text>
       <text x="${x + bw / 2}" y="${h - 30}" text-anchor="middle" class="p2-axis-lbl">${esc(it.label)}</text>${it.note ? `<text x="${x + bw / 2}" y="${h - 12}" text-anchor="middle" class="p2-axis-sub">${esc(it.note)}</text>` : ''}</g>`; });
   return `<div class="chart">${s}</svg></div>`;
 }
