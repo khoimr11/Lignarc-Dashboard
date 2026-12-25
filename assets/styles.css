@@ -1066,3 +1066,10 @@ body.p2-lock{overflow:hidden}
 .p2-split .l{font-weight:600}.p2-split .v{text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
 .p2-split .t{display:flex;height:16px;border-radius:8px;overflow:hidden;background:color-mix(in srgb,var(--ink) 7%,transparent)}
 .p2-split .t .a{background:var(--s1)}.p2-split .t .f{background-image:repeating-linear-gradient(45deg,#fff6 0 2px,transparent 2px 5px)}
+
+.mix-p{display:none}.mixb[data-k=worst] .mix-worst,.mixb[data-k=base] .mix-base,.mixb[data-k=best] .mix-best{display:block}
+.mixb[data-k=worst] .xs-sc [data-k=worst],.mixb[data-k=base] .xs-sc [data-k=base],.mixb[data-k=best] .xs-sc [data-k=best]{background:var(--glass-strong,#fff);box-shadow:0 1px 4px #0002}
+.mixb .xs-charts{margin:0}
+.p2-mini{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:10px;font-size:12px;color:var(--ink2)}.p2-mini b{color:var(--ink)}
+.p2-cmp-wrap .tbl-wrap,.p2-cmp{max-height:none!important}
+.tbl-wrap.p2-nos{max-height:none!important;overflow:visible}
