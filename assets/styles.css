@@ -1048,3 +1048,6 @@ body.p2-lock{overflow:hidden}
 .p2-ok{display:inline-block;padding:2px 10px;border-radius:99px;font-size:12px;font-weight:700}
 .p2-ok.g{background:color-mix(in srgb,var(--good) 20%,transparent)}.p2-ok.w{background:color-mix(in srgb,var(--warn) 25%,transparent)}.p2-ok.b{background:color-mix(in srgb,var(--crit) 22%,transparent)}
 .p2-mp td.b{font-weight:700}
+
+.mpb .mp-off{display:none}.mpb[data-a=off] .mp-on{display:none}.mpb[data-a=off] .mp-off{display:block}
+.mpb[data-a=on] .xs-vs [data-a=on],.mpb[data-a=off] .xs-vs [data-a=off]{background:var(--glass-strong,#fff);box-shadow:0 1px 4px #0002}
