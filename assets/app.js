@@ -2967,7 +2967,7 @@ const P2 = {
   store: [[90, 0], [120, 0.44], [180, 0.70], [270, 1.05], [365, 1.40]],  // CastleGate rate card from 1 Jan 2027, $/ft³/month by age
   mpfHmf: 0.003464 + 0.00125, broker: 150,                              // customs MPF + HMF on entered value, broker/ISF per entry
   fixed: { wf: 99.98, amz: 43.99 },
-  ga: [4824.47, 4824.47, 4824.47, 4824.47, 4824.47, 4824.47, 4824.47, 4824.47, 4824.47, 4824.47, 4824.47, 9648.94], gaMonth: 4824.47, setup: 4220,   // from the planning sheet (Cashflow 26+27)                                      // Partner Home access fee (2 invoices/month) · Amazon Professional plan incl. tax
+  ga: [4824.47, 4824.47, 4824.47, 4824.47, 4824.47, 4824.47, 4824.47, 4824.47, 4824.47, 4824.47, 4824.47, 9648.94], gaMonth: 4824.47, setup: 4220, office: 200,   // from the planning sheet (Cashflow 26+27)                                      // Partner Home access fee (2 invoices/month) · Amazon Professional plan incl. tax
   end: '2027-10-31',
   s1Days: { worst: 150, base: 120, best: 90 },   // days to clear the shipment 1 units still in stock, from 1 Jan 2027
   eta: '2027-01-26', dutyRisk: 0.50,
@@ -3225,11 +3225,11 @@ function viewProj2() {
   const LED = {};
   for (const k of KEYS) { const L2 = { [PRE]: { ...blank(), ...(A[PRE] || {}) } }, r = R[k];
     for (const m of COLS) { const o = { ...blank(), ...(A[m] || {}) }, p = m >= '2027-01' || m > TM ? r.Mo[m] : null;
-      if (r.Mo[m]) { for (const c of ['cRev', 'cPromo', 'cDda', 'cRet', 'cPlat', 'cMcf', 'cWhs', 'cHold', 'cAds', 'cLog', 'cDuty', 'cDep', 'cBal']) o[c] += r.Mo[m][c] || 0; o.uBuyV += r.Mo[m].uBuyV || 0; o.uBuyC += r.Mo[m].uBuyC || 0; if (r.Mo[m].uBuyV) o.cont += 1; }
+      if (r.Mo[m]) { for (const c of ['cRev', 'cPromo', 'cDda', 'cRet', 'cPlat', 'cMcf', 'cWhs', 'cAds', 'cLog', 'cDuty', 'cDep', 'cBal']) o[c] += r.Mo[m][c] || 0; o.cWhs += r.Mo[m].cHold || 0; o.uBuyV += r.Mo[m].uBuyV || 0; o.uBuyC += r.Mo[m].uBuyC || 0; if (r.Mo[m].uBuyV) o.cont += 1; }
       if (p) for (const c of ['u', 'uV', 'uC', 'rev', 'gmv', 'nmv', 'ngmv', 'promo', 'ads', 'cogs', 'fob', 'whs', 'mcf', 'plat', 'dda', 'ret', 'dmg']) o[c] += p[c] || 0;
       o.cFob = o.cDep + o.cBal;
       // fixed platform fees until the accounts close: Partner Home access each month from the first sale; Amazon plan from today on (earlier months come from the settlements)
-      if (m <= CLOSE[k]) { o.cFix += P2.fixed.wf + (m > TM ? P2.fixed.amz : 0); o.cGA += m >= '2027-01' ? P2.gaMonth : 0; }
+      if (m <= CLOSE[k]) { o.cFix += P2.fixed.wf + (m > TM ? P2.fixed.amz : 0); o.cGA += m >= '2027-01' ? P2.gaMonth : 0; o.cHold += P2.office; }
       L2[m] = o; }
     // shipment 2 deposit (Sep) sits before the first column
     L2[PRE].cDep += r.Mo['2026-09'] ? r.Mo['2026-09'].cDep : 0; L2[PRE].cFob = L2[PRE].cDep + L2[PRE].cBal; LED[k] = L2; }
@@ -3238,18 +3238,20 @@ function viewProj2() {
   const fmS = (v, f) => { if (v == null) return ''; if (Math.abs(v) < (f === 'p' ? 0.0005 : 0.5)) return f === 'p' ? '0.00%' : f === 'n' ? '0' : '$0'; return f === 'p' ? (v * 100).toFixed(2) + '%' : f === 'n' ? Math.round(v).toLocaleString('en-US') : (v < 0 ? '-$' : '$') + Math.abs(Math.round(v)).toLocaleString('en-US'); };
   const mHead = m => m === PRE ? L('Before Oct', 'Trước 10') : String(+m.slice(5));
   // generic sheet renderer: rows = [label, fn(o), fmt, cls, note]; cls: 'sec' (orange section), 'sub' (light-orange group), 'lab' (yellow label), ''
-  const sheet = (k, rows, cols, opt = {}) => { const L2 = LED[k], tots = {}; const totOf = f => sum(cols, m => f(L2[m]) || 0);
-    const totRev = totOf(o => opt.cash ? o.cRev : o.rev);
+  // sheet renderer: rows = [label, fn(o), fmt, cls, note, totalFn]; cls 'sec' (orange section), 'sub' (light-orange group), 'lab' (yellow label)
+  // every money cell carries its amount and its share of the month's revenue base; the $ / % switch on the card shows one or the other
+  const NOP = new Set(['Rev', 'Cash Inflow']);
+  const sheet = (k, rows, cols, opt = {}) => { const L2 = LED[k], totOf = f => sum(cols, m => f(L2[m]) || 0), den = opt.den, totRev = totOf(o => o.rev);
     const yrs = []; cols.forEach(m => { const y = m === PRE ? '2026' : m.slice(0, 4); const g = yrs[yrs.length - 1]; if (g && g.y === y) g.n++; else yrs.push({ y, n: 1 }); });
-    let h = `<table class="xs"><thead><tr><th class="c0"></th><th class="c1"></th>${opt.ratio ? '<th class="bl"></th><th class="bl"></th>' : ''}${yrs.map(g => `<th class="yr" colspan="${g.n}">${g.y}</th>`).join('')}${opt.ratio ? '' : '<th class="bl">' + L('Total', 'Tổng') + '</th>'}<th class="nt"></th></tr>
-      <tr><th class="c0"></th><th class="c1 or">Month</th>${opt.ratio ? '<th class="bl">Ratio to Rev</th><th class="bl">Total</th>' : ''}${cols.map(m => `<th class="or ${m === PRE ? 'pre' : ''} ${m <= TM ? 'act' : ''}">${mHead(m)}</th>`).join('')}${opt.ratio ? '' : '<th class="bl"></th>'}<th class="nt">${L('Note', 'Ghi chú')}</th></tr></thead><tbody>`;
+    let h = `<table class="xs"><thead><tr><th class="c0"></th><th class="c1"></th><th class="bl"></th><th class="bl"></th>${yrs.map(g => `<th class="yr" colspan="${g.n}">${g.y}</th>`).join('')}<th class="nt"></th></tr>
+      <tr><th class="c0"></th><th class="c1 or">Month</th><th class="bl">Ratio to Rev</th><th class="bl">Total</th>${cols.map(m => `<th class="or ${m <= TM || m === PRE ? 'act' : ''}">${mHead(m)}</th>`).join('')}<th class="nt">${L('Note', 'Ghi chú')}</th></tr></thead><tbody>`;
     for (const [lab, f, fm, cls, note, tf] of rows) {
-      if (f == null) { h += `<tr class="gap"><td colspan="${cols.length + (opt.ratio ? 5 : 4)}"></td></tr>`; continue; }
-      const tv = tf ? tf(cols.map(m => L2[m])) : fm === 'p' ? null : totOf(f), ratio = opt.ratio && fm !== 'p' && fm !== 'n' && totRev ? tv / totRev : null;
-      const lc = cls === 'sec' ? 'c0 sec' : cls === 'sub' ? 'c0 subh' : 'c0';
-      const left = cls === 'sec' || cls === 'sub' ? `<td class="${lc}" colspan="2">${lab}</td>` : `<td class="c0"></td><td class="c1 lab">${lab}</td>`;
-      const cell = v => `<td class="v ${cls === 'sec' ? 'secv' : cls === 'sub' ? 'subv' : ''} ${v < -0.5 && fm !== 'n' ? 'neg' : ''}">${fmS(v, fm)}</td>`;
-      h += `<tr>${left}${opt.ratio ? `<td class="v lab">${ratio == null ? '' : fmS(ratio, 'p')}</td><td class="v lab b">${fmS(tv, fm)}</td>` : ''}${cols.map(m => cell(f(L2[m]))).join('')}${opt.ratio ? '' : `<td class="v lab b">${fmS(tv, fm)}</td>`}<td class="nt">${note || ''}</td></tr>`; }
+      if (f == null) { h += `<tr class="gap"><td colspan="${cols.length + 5}"></td></tr>`; continue; }
+      const tv = tf ? tf(cols.map(m => L2[m])) : fm === 'p' ? null : totOf(f), money = fm === 'u', ratio = money && totRev ? tv / totRev : null, pctOk = money && !NOP.has(lab);
+      const left = cls === 'sec' || cls === 'sub' ? `<td class="c0 ${cls === 'sec' ? 'sec' : 'subh'}" colspan="2">${lab}</td>` : `<td class="c0"></td><td class="c1 lab">${lab}</td>`;
+      const cell = m => { const o = L2[m], v = f(o), d = pctOk ? den(o) : 0, cl = `v ${cls === 'sec' ? 'secv' : cls === 'sub' ? 'subv' : ''} ${v < -0.5 && fm !== 'n' ? 'neg' : ''}`;
+        return pctOk ? `<td class="${cl} dual"><span class="a">${fmS(v, fm)}</span><span class="r">${Math.abs(v) < 0.5 ? '–' : d > 0.5 ? fmS(v / d, 'p') : '—'}</span></td>` : `<td class="${cl}">${fmS(v, fm)}</td>`; };
+      h += `<tr>${left}<td class="v lab rt">${ratio == null ? '' : fmS(ratio, 'p')}</td><td class="v lab b">${fmS(tv, fm)}</td>${cols.map(cell).join('')}<td class="nt">${note || ''}</td></tr>`; }
     return h + '</tbody></table>'; };
   const sp = (a, b) => b ? a / b : 0, sumO = (os, f) => sum(os, f);
   const pnlCols = COLS.filter(m => KEYS.some(k => { const o = LED[k][m]; return o && (o.u || o.rev || o.ads || o.ret || o.inc); }));
@@ -3259,7 +3261,7 @@ function viewProj2() {
     ['Promo Spend', o => o.promo, 'u', 'lab'], ['Promo/REV', o => sp(o.promo, o.rev), 'p', 'lab', '', os => sp(sumO(os, o => o.promo), sumO(os, o => o.rev))],
     ['Ads Spend', o => o.ads, 'u', 'lab'], ['Ads/REV', o => sp(o.ads, o.rev), 'p', 'lab', '', os => sp(sumO(os, o => o.ads), sumO(os, o => o.rev))],
     ['COGS', o => o.cogs, 'u', 'lab', L('Landed: FOB + duty + freight', 'Giá vốn về kho: FOB + thuế + cước')],
-    ['Warehousing Fee', o => o.whs, 'u', 'lab', L('CastleGate unloading + fulfillment + storage (actual rates)', 'CastleGate bốc dỡ + fulfill + lưu kho (theo hóa đơn)')],
+    ['Warehousing Fee', o => o.whs, 'u', 'lab', L('Actual CastleGate fees (unloading, fulfillment, storage) in place of the sheet’s 1.5% buffer', 'Phí CastleGate thật (bốc dỡ, fulfill, lưu kho) thay cho dự phòng 1.5% trong sheet')],
     ['Platform Fee', o => o.plat, 'u', 'lab', L('Amazon referral + Amazon plan + Partner Home', 'Phí giới thiệu Amazon + gói Amazon + Partner Home')], ['DDA Fee', o => o.dda, 'u', 'lab', '4%'], ['Return', o => o.ret, 'u', 'lab'],
     ['Incident (hàng hư)', o => o.inc + o.dmg, 'u', 'lab', L('Added: Wayfair incident chargebacks / replacements', 'Thêm: Wayfair trừ tiền sự cố / gửi bù')],
     ['Shipping Fee (Fulfill Amz)', o => o.mcf, 'u', 'lab', L('Added: CastleGate Multichannel for Amazon orders', 'Thêm: CastleGate Multichannel cho đơn Amazon')],
@@ -3282,12 +3284,12 @@ function viewProj2() {
     ['Platform Fee', o => o.cPlat + o.cFix, 'u', 'lab', L('Amazon referral + Amazon plan + Partner Home, until the accounts close', 'Phí giới thiệu + gói Amazon + Partner Home, tới khi đóng tài khoản')], ['DDA Fee', o => o.cDda, 'u', 'lab'], ['Return Fee', o => o.cRet, 'u', 'lab'],
     ['Incident Fee', o => o.cInc, 'u', 'lab', L('Added: Wayfair incident chargebacks', 'Thêm: Wayfair trừ tiền sự cố')],
     ['Shipping Fee (Fulfill Amz)', o => o.cMcf, 'u', 'lab', L('CastleGate Multichannel, paid 2 months later', 'CastleGate Multichannel, trả sau 2 tháng')], ['Setup Account Fee', o => o.cSetup, 'u', 'lab', L('From the sheet', 'Theo sheet')],
-    ['Warehousing Fee', o => o.cWhs, 'u', 'lab', L('CastleGate unloading + fulfillment, invoiced monthly, Net 30', 'CastleGate bốc dỡ + fulfill, hóa đơn tháng, Net 30')],
+    ['Warehousing Fee', o => o.cWhs, 'u', 'lab', L('Actual CastleGate fees (unloading, fulfillment, storage after 90 days) in place of the sheet’s 1.5% buffer; invoiced monthly, Net 30', 'Phí CastleGate thật (bốc dỡ, fulfill, lưu kho sau 90 ngày) thay cho dự phòng 1.5% trong sheet; hóa đơn tháng, Net 30')],
     ['Outsource Content Listing Fee', o => 0, 'u', 'sub', L('None after the project stops', 'Không phát sinh khi dừng project')],
     ['Marketing Fee', o => o.cPromo + o.cAds, 'u', 'sub'], ['MKT Spend', o => o.cPromo + o.cAds, 'u', 'lab'], ['Promo Spend', o => o.cPromo, 'u', 'lab', L('Deducted from the payout', 'Trừ vào tiền sàn trả')], ['Ads Spend', o => o.cAds, 'u', 'lab'],
     ['Review Program', o => 0, 'u', 'lab', L('Tried & True units: no cash, cost in Summary PnL', 'Tried & True: không chi tiền, chi phí ở Summary PnL')],
     ['G&A', o => o.cGA, 'u', 'sub', L('From the sheet, until the month the last money lands', 'Theo sheet, tới tháng nhận khoản tiền cuối')],
-    ['Holding Fee', o => o.cHold, 'u', 'sub', L('CastleGate storage after 90 free days', 'Lưu kho CastleGate sau 90 ngày miễn phí')],
+    ['Holding Fee', o => o.cHold, 'u', 'sub', L('Office cost $200/month from the first sale (Oct 2026) until the last receipt', 'Chi phí văn phòng $200/tháng từ lúc bắt đầu bán (10/2026) tới tháng nhận tiền cuối')],
     [null],
     ['Net Cash Flow', o => o.cRev - outOf(o), 'u', 'sec'],
   ];
@@ -3298,13 +3300,35 @@ function viewProj2() {
     const row = (lab, vals, f, cls) => `<tr><td class="c0 ${cls || ''}" colspan="2">${lab}</td><td class="v lab"></td><td class="v lab b">${vals.t == null ? '' : fmS(vals.t, f)}</td>${cfCols.map(m => `<td class="v ${vals[m] < -0.5 ? 'neg' : ''}">${vals[m] == null ? '' : fmS(vals[m], f)}</td>`).join('')}<td class="nt">${vals.note || ''}</td></tr>`;
     return `<table class="xs xs-sum"><tbody>${row('Cummulative', { ...cum, t: run }, 'u', 'sec')}${row('In', { ...Object.fromEntries(cfCols.map(m => [m, L2[m].cRev])), t: tIn }, 'u')}${row('Out', { ...Object.fromEntries(cfCols.map(m => [m, outOf(L2[m])])), t: tOut }, 'u')}</tbody></table>
       <div class="xs-kpi">${[['Gross Profit', fmS(gpAll, 'u')], ['Gross Profit Margin', fmS(sp(gpAll, nmvAll), 'p')], ['Net Profit (cash)', fmS(np, 'u')], ['Net Profit Margin', fmS(sp(np, tIn), 'p')], ['ROI', fmS(sp(np, invest), 'p')], ['Maximum Negative CF', fmS(mx, 'u')], ['Maximum Negative Cumulative CF', fmS(mxc, 'u')], ['Number of Positive CF', String(pos)], [L('Cash payback', 'Hoàn vốn tiền mặt'), pay ? mLabel(pay) : L('not reached', 'chưa hoàn vốn')], [L('Last money in', 'Nhận tiền cuối'), mLabel(CLOSE[k])]].map(([a, b]) => `<div><span>${a}</span><b>${b}</b></div>`).join('')}</div>`; };
-  const swB = KEYS.map(k => `<button type="button" class="p2-sw-b" data-k="${k}" onclick="this.closest('.p2-tbls').dataset.k='${k}'"><i class="sw" style="background:${COL[k]}"></i>${NM[k]}</button>`).join('');
+  // ---- one combined card: big switch Cashflow / Summary PnL, then Worst / Base / Best, then $ / % of revenue
+  const pnlTot = k => { const os = pnlCols.map(m => LED[k][m]); return { rev: sum(os, o => o.rev), nmv: sum(os, o => o.nmv), gp: sum(os, pnlGP), p: sum(os, pnlP), u: sum(os, o => o.u) }; };
+  const cfTot = k => { const L2 = LED[k]; let run = 0, mxc = 0; for (const m of cfCols) { run += L2[m].cRev - outOf(L2[m]); if (run < mxc) mxc = run; }
+    const tin = sum(cfCols, m => L2[m].cRev), tout = sum(cfCols, m => outOf(L2[m])), ga = sum(cfCols, m => L2[m].cGA + L2[m].cHold); return { tin, tout, net: tin - tout, mxc, ga, ex: tin - tout + ga + sum(cfCols, m => L2[m].cSetup) }; };
+  const kpiStrip = (items) => `<div class="xs-hero">${items.map(([a, b, c, neg]) => `<div><span>${a}</span><b class="${neg ? 'neg' : ''}">${b}</b>${c ? `<em>${c}</em>` : ''}</div>`).join('')}</div>`;
+  const C3 = SER(), cIn = cssv('--good'), cOut = cssv('--crit');
+  const costMix = (k) => { const os = pnlCols.map(m => LED[k][m]), rv = sum(os, o => o.rev) || 1;
+    return [['Promo Spend', o => o.promo], ['COGS', o => o.cogs], ['Ads Spend', o => o.ads], ['Incident (hàng hư)', o => o.inc + o.dmg], ['Tried & True', o => o.tt], ['Shipping Fee (Fulfill Amz)', o => o.mcf], ['DDA Fee', o => o.dda], ['Warehousing Fee', o => o.whs], ['Platform Fee', o => o.plat], ['Return', o => o.ret]]
+      .map(([l, f]) => ({ label: l, v: sum(os, f) / rv })).filter(x => x.v > 0.0005).sort((a, b) => b.v - a.v); };
+  const viewCf = k => { const L2 = LED[k], t = cfTot(k); let run = 0; const cum = COLS.map(m => (run += L2[m].cRev - outOf(L2[m])) + (L2[PRE].cRev - outOf(L2[PRE])));
+    return `${kpiStrip([[L('Cash in', 'Tổng tiền vào'), fmS(t.tin, 'u')], [L('Cash out', 'Tổng tiền ra'), fmS(t.tout, 'u')], [L('Net cash', 'Dòng tiền ròng'), fmS(t.net, 'u'), L(`excl. G&A, office & setup: ${fmS(t.ex, 'u')}`, `không tính G&A, văn phòng, setup: ${fmS(t.ex, 'u')}`), t.net < 0], [L('Deepest cumulative', 'Âm sâu nhất (cộng dồn)'), fmS(t.mxc, 'u'), '', t.mxc < 0], [L('Last money in', 'Nhận tiền cuối'), mLabel(CLOSE[k]), L('project stops after this', 'dừng project sau tháng này')]])}
+      <div class="grid g-2 xs-charts">${card(L('Cash in vs out by month', 'Tiền vào / ra theo tháng'), L('From Oct 2026; earlier spend sits in “Before Oct”', 'Từ 10/2026; chi trước đó ở cột “Trước 10”'), vbars(COLS.map(m => ({ label: mLabel(m), vs: [L2[m].cRev, outOf(L2[m])] })), { series: [{ name: 'Cash Inflow', color: cIn }, { name: 'Cash Outflow', color: cOut }], fmt: usdK, h: 260, w: CW('half') }))}
+      ${card(L('Cumulative cash', 'Dòng tiền cộng dồn'), L('Includes everything paid before Oct 2026', 'Gồm mọi khoản đã chi trước 10/2026'), lines(COLS.map(mLabel), [{ name: NM[k], vals: cum.map(Math.round), color: COL[k] }], { fmt: usdK, h: 260, w: CW('half'), area: true }))}</div>
+      <div class="xs-wrap">${sheet(k, cfRows, cfCols, { den: o => o.cRev })}${cumTable(k)}</div>`; };
+  const viewPnl = k => { const L2 = LED[k], t = pnlTot(k), mix = costMix(k);
+    return `${kpiStrip([['Rev', fmS(t.rev, 'u'), `${n0(t.u)} units`], ['Net Rev', fmS(t.nmv, 'u'), L(`${fmS(sp(t.nmv, t.rev), 'p')} of Rev`, `${fmS(sp(t.nmv, t.rev), 'p')} Rev`)], ['Gross Profit', fmS(t.gp, 'u'), `GPM ${fmS(sp(t.gp, t.nmv), 'p')}`, t.gp < 0], ['Profit', fmS(t.p, 'u'), `PM ${fmS(sp(t.p, t.nmv), 'p')} · ${L('before G&A', 'trước G&A')}`, t.p < 0], [L('Total cost / Rev', 'Tổng chi phí / Rev'), fmS(sum(mix, x => x.v), 'p'), L('promo + COGS + fees + ads', 'khuyến mãi + giá vốn + phí + quảng cáo')]])}
+      <div class="grid g-2 xs-charts">${card(L('Rev, Net Rev and Profit by month', 'Rev, Net Rev và Profit theo tháng'), L('Accrual by sale month', 'Ghi nhận theo tháng bán'), vbars(pnlCols.map(m => ({ label: mLabel(m), vs: [L2[m].rev, L2[m].nmv, Math.max(0, pnlP(L2[m]))], tip: tipRows(mLabel(m), [['Rev', usd(L2[m].rev)], ['Net Rev', usd(L2[m].nmv)], ['Profit', usd(pnlP(L2[m]))]]) })), { series: [{ name: 'Rev', color: C3[0] }, { name: 'Net Rev', color: C3[2] }, { name: L('Profit (if > 0)', 'Profit (khi > 0)'), color: cIn }], fmt: usdK, h: 260, w: CW('half') }))}
+      ${card(L('Cost structure — % of Rev', 'Cơ cấu chi phí — % trên Rev'), L('All months together', 'Cộng dồn các tháng'), hbars(mix.map(x => ({ label: x.label, v: x.v })), { fmt: v => (v * 100).toFixed(1) + '%', color: COL[k] }))}</div>
+      <div class="xs-wrap">${sheet(k, pnlRows, pnlCols, { den: o => o.rev })}</div>`; };
+  const legend = `<div class="xs-leg"><span><i class="act"></i>${L('Actual months (to today)', 'Tháng thực tế (tới hôm nay)')}</span><span><i></i>${L('Projection', 'Dự phóng')}</span><span>${L('% view: Summary PnL costs ÷ the month’s Rev; Cashflow costs ÷ the month’s Cash Inflow. Ratio to Rev column = total ÷ total Rev.', 'Chế độ %: Summary PnL chia cho Rev của tháng; Cashflow chia cho Cash Inflow của tháng. Cột Ratio to Rev = tổng ÷ tổng Rev.')}</span><span>${L('Shipment 1 units still in stock sell from 1 Jan over 150 / 120 / 90 days (Worst / Base / Best).', 'Hàng lô 1 còn tồn bán từ 1/1 trong 150 / 120 / 90 ngày (Worst / Base / Best).')}</span></div>`;
+  const setA = (attr, v) => `const b=this.closest('.xsb');b.dataset.${attr}='${v}'`;
+  const xsBody = `<div class="xsb" data-t="cf" data-k="base" data-v="usd">
+    <div class="xs-tabs">${[['cf', 'Cashflow 26+27', L('Cash by the month money moves', 'Tiền theo tháng thực thu / chi')], ['pnl', 'Summary PnL 26+27', L('Accrual by sale month', 'Ghi nhận theo tháng bán')]].map(([t, a, b]) => `<button type="button" data-t="${t}" onclick="${setA('t', t)}"><b>${a}</b><span>${b}</span></button>`).join('')}</div>
+    <div class="xs-bar"><div class="xs-sc">${KEYS.map(k => `<button type="button" data-k="${k}" onclick="${setA('k', k)}" style="--scc:${COL[k]}"><i></i>${NM[k]}</button>`).join('')}</div>
+      <div class="xs-vs">${[['usd', '$'], ['pct', '% Rev']].map(([v, l]) => `<button type="button" data-v="${v}" onclick="${setA('v', v)}">${l}</button>`).join('')}</div></div>
+    ${KEYS.map(k => `<div class="xs-pane xs-cf xs-${k}">${viewCf(k)}</div><div class="xs-pane xs-pnl xs-${k}">${viewPnl(k)}</div>`).join('')}
+    ${legend}</div>`;
   const expB = `<button type="button" class="p2-exp" onclick="const c=this.closest('.card'),f=c.classList.toggle('p2-full');document.body.classList.toggle('p2-lock',f);this.querySelector('span').textContent=f?this.dataset.c:this.dataset.o" data-o="${L('Open as sheet', 'Mở dạng trang tính')}" data-c="${L('Close', 'Đóng')}">⤢ <span>${L('Open as sheet', 'Mở dạng trang tính')}</span></button>`;
-  const legend = `<div class="xs-leg"><span><i class="act"></i>${L('Actual (to today)', 'Thực tế (tới hôm nay)')}</span><span><i></i>${L('Projection', 'Dự phóng')}</span><span>${L('Actual sales whose money lands later are shown in the month the platform pays.', 'Doanh số thực tế chưa nhận tiền được ghi vào tháng sàn trả.')}</span><span>${L('Shipment 1 units still in stock are sold from 1 Jan over 150 / 120 / 90 days (Worst / Base / Best) and pay storage until gone.', 'Hàng lô 1 còn tồn bán từ 1/1 trong 150 / 120 / 90 ngày (Worst / Base / Best), chịu phí lưu kho tới khi hết.')}</span></div>`;
-  const tblsP = `<div class="p2-tbls" data-k="base"><div class="p2-sw">${swB}</div>${KEYS.map(k => `<div class="p2-k p2-k-${k}"><div class="xs-wrap">${sheet(k, pnlRows, pnlCols)}</div></div>`).join('')}${legend}</div>`;
-  const tblsC = `<div class="p2-tbls" data-k="base"><div class="p2-sw">${swB}</div>${KEYS.map(k => `<div class="p2-k p2-k-${k}"><div class="xs-wrap">${sheet(k, cfRows, cfCols, { ratio: true, cash: true })}${cumTable(k)}</div></div>`).join('')}${legend}</div>`;
-  const pnlCard = card('Summary PnL 26+27', L(`Shipments 1 + 2 · accrual by sale month · ${mLabel(pnlCols[0] || FIRST)} → ${mLabel(pnlCols[pnlCols.length - 1] || FIRST)}`, `Lô 1 + 2 · ghi nhận theo tháng bán · ${mLabel(pnlCols[0] || FIRST)} → ${mLabel(pnlCols[pnlCols.length - 1] || FIRST)}`), tblsP, { actions: expB, cls: 'p2-sheetcard' });
-  const cfCard = card('Cashflow 26+27', L(`Shipments 1 + 2 · cash by the month money moves · until the last receipt, then the Global project stops`, `Lô 1 + 2 · tiền theo tháng thực thu/chi · tới khoản tiền cuối cùng, sau đó dừng project Global`), tblsC, { actions: expB, cls: 'p2-sheetcard' });
+  const xsCard = card(L('Financial plan — shipments 1 + 2', 'Kế hoạch tài chính — lô 1 + 2'), L(`Company template · actual from Oct 2026 + projection until the last receipt (Global project stops after shipment 2)`, `Theo template công ty · thực tế từ 10/2026 + dự phóng tới khoản tiền cuối (dừng project Global sau lô 2)`), xsBody, { actions: expB, cls: 'p2-sheetcard' });
   const lv = [
     [L('Promotion depth (used for Base)', 'Mức khuyến mãi (dùng cho Base)'), `${ddB >= 0 ? '+' : ''}${(ddB * 100).toFixed(1)} pt`, L(`Average Wayfair discount ${pct(R.base.T.vanDisc, 1)} on vanities and ${pct(R.base.cart.dk || 0, 1)} on the cart; Amazon net ${usd(R.base.cart.amzNmv || 0, 2)}`, `Giảm giá Wayfair TB ${pct(R.base.T.vanDisc, 1)} cho vanity và ${pct(R.base.cart.dk || 0, 1)} cho kệ; Amazon thực nhận ${usd(R.base.cart.amzNmv || 0, 2)}`)],
     [L('Keep Oct–Dec promotions, cap ads', 'Giữ khuyến mãi như 10–12, giới hạn quảng cáo'), lvAds == null ? L('not enough', 'không đủ') : pct(lvAds, 0) + L(' of current', ' mức hiện tại'), lvAds == null ? L('Even with zero ads Base stays below break-even', 'Dù tắt hết quảng cáo Base vẫn chưa hòa vốn') : L('Ads budget at this share of the Oct–Dec rate', 'Ngân sách quảng cáo bằng tỷ lệ này so với 10–12')],
@@ -3316,8 +3340,7 @@ function viewProj2() {
   ${hero}
   <div class="grid g-1">${card(L('Shipment schedule', 'Lịch tàu thực tế'), L('Partner Home › Inbound order WHS-467016-45830405', 'Partner Home › Inbound order WHS-467016-45830405'), tl)}</div>
   <div class="grid g-2">${card(L('Cumulative cash', 'Dòng tiền cộng dồn'), L('FOB, freight, duty, fees out; Wayfair pays 61 days after shipping, Amazon ~14 days', 'Chi FOB, cước, thuế, phí; Wayfair trả sau 61 ngày kể từ ngày giao, Amazon ~14 ngày'), cashCh)}${card(L('Units sold per month', 'Số lượng bán theo tháng'), L('Both channels, by scenario', 'Cả 2 sàn, theo kịch bản'), unitCh)}</div>
-  <div class="grid g-1">${pnlCard}</div>
-  <div class="grid g-1">${cfCard}</div>
+  <div class="grid g-1">${xsCard}</div>
   <div class="grid g-1">${card(L('P&L by scenario', 'P&L theo kịch bản'), L('Whole shipment; profit before G&A', 'Cả lô hàng; lợi nhuận trước chi phí quản lý'), plT)}</div>
   <div class="grid g-1">${card(L('How Base breaks even', 'Cách để Base hòa vốn'), L('Each line alone brings Base (sold out in 90 days) to profit = 0', 'Mỗi dòng một cách riêng để Base (bán hết 90 ngày) có lợi nhuận = 0'), lvT)}</div>
   <div class="grid g-1">${card(L('Scenario drivers', 'Các yếu tố của từng kịch bản'), L('Base = Oct–Dec actuals, promotion solved for break-even', 'Base = số thực tế 10–12, khuyến mãi tính ngược để hòa vốn'), drvT)}</div>
